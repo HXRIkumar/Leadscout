@@ -19,3 +19,11 @@ Verify: 116 passed in 1.27s; ruff check clean
 Commit: 94c5451
 Improvement on the five cached crawls: plausible.io Plausible -> "Plausible Analytics", helpscout.com Helpscout -> "Help Scout"; tailscale.com/intercom.com/gorgias.com were already correct and are now pinned against regression. The fixture-backed tests `pytest.skip` when data/companies/ is absent (it is gitignored), so they will skip in CI rather than pass falsely.
 Note: `outreach/draft.py` still derives the email's company name with its own `domain.split(".")[0].capitalize()`. Left alone as out of task 2's scope, but it means the cold email still says "Helpscout" — the persisted `Company.name` is now correct and available to it.
+
+## Task 3 — CI — DONE
+Pass: 1  Time: 03:26
+What changed: Added `.github/workflows/ci.yml` — checkout, setup-uv, `uv python install 3.12`, `.venv` cached on `hashFiles('uv.lock','pyproject.toml')`, `uv sync --frozen --extra dev`, `uv run ruff check leadscout tests`, `uv run pytest -q`. Read-only permissions, concurrency cancel-in-progress, no deploy/secrets/network steps.
+Files: .github/workflows/ci.yml
+Verify: every step reproduced locally in a throwaway venv (ruff clean, 116 passed); a fresh `git clone` run shows what CI sees — 109 passed, 7 skipped
+Commit: 796c0fd
+The 7 skips are the company-name tests that read the gitignored `data/companies/` crawls. `uv lock --check` confirms the lock is current, so `--frozen` will not fail.
