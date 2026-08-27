@@ -1,61 +1,89 @@
 # Roadmap Progress (against SPEC §3 module registry)
 
-Legend: ✅ done · 🟡 partial · 🌱 seam/stub only · ⛔ reserved (trigger not fired)
+Legend:
+- ✅ **works** — real logic, exercised by tests, and run at least once for real
+- 📝 **template** — the command runs, but the output is a fixed string template with
+  values substituted in. Useful, not intelligent. Say so.
+- 🟡 **partial** — some of the claim is code, some of it is not
+- 🧊 **written, never executed** — the code exists and has never run in this repo
+- 🌱 **seam only** — a table, a constant or a template file; no behaviour
+- ⛔ **reserved** — deliberately not started (trigger not fired)
+- ❌ **removed** — was a `NotImplementedError` stub; deleted rather than left standing
+
+Two facts that qualify every row below:
+
+1. **No LLM path in this repo has ever run against a live API key.** Every
+   `use_llm=True` branch is mock-tested only (`docs/KNOWN_LIMITATIONS.md` #1). Where
+   a row says "LLM polish", read "LLM polish, untested against a real provider".
+2. The offline path — crawl → verify → diagnose → cost → brief, plus the demo
+   builder — is the part that has actually been run end-to-end, on the five cached
+   crawls under `data/companies/`.
 
 ## Category A — Core MVP
 
 | Module | Status | Notes |
 |---|---|---|
 | A1 Niche & Offer Kernel | ✅ | `kernel/niche.yaml` locked + typed loader + `leadscout kernel` |
-| A2 Discovery Lite | 🟡 | HN + YC adapters (best-effort), prefilter, manual add. EDGAR reserved. Adapters fail-closed when offline/keys rotate |
-| A3 Account Research Engine | ✅ | polite crawl → corpus → verified signals; artifact store; evidence rule live |
-| A4 Pain Detection & Diagnosis | ✅ | deterministic + optional LLM; pattern matching; disqualification |
-| A5 ROI / Cost-of-Problem | ✅ | kernel cost model; infers headcount from evidence |
-| A6 Micro-Demo Generator | ✅ | **LIVE**: `leadscout demo <domain>` builds a dependency-free BM25 RAG bot on the company's public docs, derives real questions, precomputes answers (LLM if keys), emits a runnable demo folder + Loom script, persists `demos`. Verified live on plausible.io (portable bot runs standalone). |
-| A7 Outreach Drafting | ✅ | **LIVE**: `leadscout draft <domain>` — cold message anchored on one verified fact + cost + region footer, warm-intro variant, compliance send-gate. LLM polish on free tier. |
-| A8 Warm Network Manager | ✅ | **LIVE**: `warm-add`, `warm-import <csv>`, `warm` reactivation digest, `log_touch` cadence. Populating needs operator's network (D4). |
-| A9 Content Engine Lite | ✅ | **LIVE**: `leadscout post <domain>` — 1-2 redacted niche posts from a brief/demo + cadence log. |
-| A10 Pipeline CRM-lite | ✅ | lifecycle + follow-up rule + **functional ops LIVE**: `promote`, `advance`, `record_send` (sets +4-business-day follow-up), `follow_ups_due`, funnel counts, `leadscout pipeline` digest. Referral-ask reminders + richer interactive flow: Week 3 |
-| A11 Knowledge Capture Substrate | 🟡 | pattern library seeded (8, stable IDs) + **DB sync LIVE** (`leadscout capture` → `patterns` table); outcomes/interactions/patterns tables; call_notes template. Outcome/interaction capture flow **Week 3** |
+| A2 Discovery Lite | 🟡 | HN + YC adapters are real HTTP code, **mock-tested only, never run live**; YC scrapes a rotating Algolia key and per its own docstring "often fails → returns []". `prefilter` + manual `add` do work. `search` needs an absent `SEARCH_API_KEY`. |
+| A3 Account Research Engine | ✅ | polite crawl → corpus → verified signals; artifact store; fail-closed evidence rule. Company naming now reads og:site_name / `<title>` / schema.org rather than capitalising the domain. |
+| A4 Pain Detection & Diagnosis | 🟡 | The deterministic path is real keyword-anchored extraction plus pattern matching and disqualification, and it is what runs. "Diagnosis" is assembled from templates keyed on which signals matched — it is not reasoning. The LLM path is untested. |
+| A5 ROI / Cost-of-Problem | 🟡 | Kernel cost model is real arithmetic. Headcount is inferred only from an explicit "N support engineers" / "support team of N" phrase; when absent the figure rests on the kernel default of 3 reps and **says so inline in the headline**. It is a defensible estimate, not a measurement. |
+| A6 Micro-Demo Generator | 🟡 | `leadscout demo <domain>` is real: BM25 from scratch, corpus chunking, extractive answers with sources, a runnable dependency-free demo folder, `demos` persisted. Verified live on plausible.io. Two caveats: the "deflection rate" is a **BM25-score proxy, not a measured deflection outcome**, and the question list is padded with 8 generic questions when the docs yield few real ones. |
+| A7 Outreach Drafting | 📝 | `leadscout draft <domain>` fills one fixed f-string template with a verified quote, the bottleneck line, the cost headline and a region-appropriate compliance footer. The send-gate and the compliance footer logic are real. The message itself is a template; LLM polish is untested. |
+| A8 Warm Network Manager | ✅ | `warm-add`, `warm-import <csv>`, `warm` reactivation digest, `log_touch` cadence — real DB operations over `contacts`/`interactions`. The table is empty: populating it needs the operator's own network (`DECISIONS_NEEDED.md` D4). |
+| A9 Content Engine Lite | 📝 | `leadscout post <domain>` emits **two hardcoded posts** with one substituted phrase (and the demo's proxy rate if present), then appends them to a cadence log. The redaction is real — no company name reaches the post. Calling this a "content engine" oversells a two-string template. |
+| A10 Pipeline CRM-lite | ✅ | Real lifecycle operations: `promote`, `advance`, `record_send` (sets a +4-business-day follow-up), `follow_ups_due`, funnel counts, `leadscout pipeline` digest. Referral-ask reminders and a richer interactive flow are not built. |
+| A11 Knowledge Capture Substrate | 🟡 | Pattern library seeded (8 patterns, stable IDs) and `leadscout capture` really does sync it into the `patterns` table. Outcome/interaction capture has no flow yet — the tables exist and are written only by A10. |
 
 ## Category B — Architecture Reserved (interfaces/schema now)
 
 | Module | Status | Trigger |
 |---|---|---|
-| B1 Dashboard (web UI) | ⛔ schema via CLI | After First Client / pipeline >15 |
-| B2 Proposal Generator | 🌱 `proposals` table + template | After First Client |
+| B1 Dashboard (web UI) | ⛔ | After First Client / pipeline >15 |
+| B2 Proposal Generator | 🌱 `proposals` table + a template file | After First Client |
 | B3 Case Study Engine | ⛔ | After First Client |
-| B4 Discovery-Call Assistant | 🌱 `call_notes.md`, interactions table | After First Client |
-| B5 Lead Scoring | ✅ **activated** — `opportunity_score` + `leadscout rank` (explainable, deterministic, cited); persisted `Score` per brief. C5 reweighting from outcomes still deferred | (activated early per lead-gen goal) |
-| B6 Buying-Trigger Monitor (EDGAR) | 🌱 `sources/edgar.py` stub | Phase 2 |
-| B7 Browser Agent (Playwright) | 🟡 | **single fallback function LIVE** (`research/browser.py`, default-off via `USE_BROWSER_FALLBACK`, wired into `polite_fetch` for thin/JS pages, dependency-guarded). Deeper agentic: After First Client |
-| B8 Follow-up sequencing | 🌱 crm constants | After First Client |
-| B9 Sending infrastructure | ⛔ | After 10 clients / >25 sends/day |
-| B10 AI-Readiness Scoring (quantified) | ⛔ (qualitative ships in A4) | After 10 clients |
+| B4 Discovery-Call Assistant | 🌱 `call_notes.md` template + interactions table | After First Client |
+| B5 Lead Scoring | ✅ | Activated early: `opportunity_score` + `leadscout rank` — explainable, deterministic, cited, persisted per brief. C5 reweighting from outcomes is deferred. |
+| B6 Buying-Trigger Monitor (EDGAR) | ❌ removed | Was a `NotImplementedError` stub. `sources/base.Source` is the only interface a real adapter needs. |
+| B7 Browser Agent (Playwright) | 🧊 | `research/browser.py` is written and wired into `polite_fetch` for thin/JS pages behind a default-off `USE_BROWSER_FALLBACK`, dependency-guarded. **Chromium is not installed and this function has never executed.** |
+| B8 Follow-up sequencing | 🌱 CRM constants | After First Client |
+| B9 Sending infrastructure | ⛔ by design — nothing in this repo sends mail | After 10 clients / >25 sends/day |
+| B10 AI-Readiness Scoring (quantified) | ⛔ (a qualitative label ships in A4) | After 10 clients |
 
-## Category C — Future Intelligence (capture now, mine at trigger)
+## Category C — Future Intelligence
 
-| Module | Status | Trigger |
-|---|---|---|
-| C1 Win/Loss | 🌱 `intelligence/winloss.py` + outcomes table | ≥5-10 closed outcomes |
-| C2 Pricing model | 🌱 `intelligence/pricing.py` | After 10 clients |
-| C3 Pattern Discovery | 🌱 `intelligence/patterns.py` + pattern_library | After 10 clients |
-| C4 Relationship Intelligence | 🌱 `intelligence/relgraph.py` + contacts/interactions | After 10 / 50 |
-| C5 Learned Scoring | ⛔ (B5 seed present) | After 50 clients |
-| C6 Portfolio Generator | ⛔ | ≥3 case studies |
-| C7 Knowledge Graph | 🌱 stable pattern IDs make library graph-liftable | After 50 / Product |
-| C8 Outcome Benchmarks | ⛔ | Product Phase |
+The four Category C mining modules were deleted. Each was a single function raising
+`NotImplementedError`, and none of them can be written before there are real outcomes
+to mine. Keeping them made the repo claim five intelligence capabilities it did not
+have; the substrate they will read is what actually matters, and that is built.
+
+| Module | Status | Trigger | Substrate that exists today |
+|---|---|---|---|
+| C1 Win/Loss | ❌ removed | ≥5-10 closed outcomes | `outcomes` table |
+| C2 Pricing model | ❌ removed | After 10 clients | `outcomes` + C1 |
+| C3 Pattern Discovery | ❌ removed | After 10 clients | `patterns` table + `data/pattern_library/` (8 patterns, stable IDs) |
+| C4 Relationship Intelligence | ❌ removed | After 10 / 50 | `contacts` + `interactions` (`warmth`, `source`, intro edges) |
+| C5 Learned Scoring | ⛔ | After 50 clients | B5 formula + persisted `Score` rows |
+| C6 Portfolio Generator | ⛔ | ≥3 case studies | — |
+| C7 Knowledge Graph | ⛔ | After 50 / Product | stable pattern IDs make the library graph-liftable |
+| C8 Outcome Benchmarks | ⛔ | Product Phase | `outcomes` table |
 
 ## Never Build (§3.5)
+
 Mass automated outreach · automated LinkedIn scraping. Not implemented, by design.
 
 ## Milestones (§5.2)
-- **W1** ✅ `brief <url>` → evidence-verified diagnosis + cost. **MET + verified live.**
-- **W2** ✅ (build) `demo <domain>` scaffolds a working artifact (verified live); outreach
-  drafting + warm network live. Remaining is *activity*, not code: finish ≥2 real demos,
-  ≥15 warm touches, first sends (needs your keys + D4 + real targets).
-- **W3** ✅ (build) pipeline CRM-lite, content repurposer, capture — all functional.
-  Remaining is running the loop on real conversations.
 
-**All Category-A modules are functionally implemented.** What's left is Category B/C
-(trigger-gated by design) + operating the system on real data.
+- **W1** ✅ `brief <url>` → evidence-verified diagnosis + costed pain, run end-to-end
+  on five real companies offline. This is the milestone that is genuinely met.
+- **W2** 🟡 `demo <domain>` scaffolds a working artifact (verified on plausible.io).
+  Outreach drafting and the warm-network commands run, but the draft is a template
+  and the warm table is empty. No real demo has been sent to anyone.
+- **W3** 🟡 Pipeline CRM-lite and capture are functional. The content repurposer is a
+  two-string template. Nothing has been run on a real conversation, because there
+  have been none.
+
+**Honest summary.** The research → verify → cost → brief → demo path is real,
+offline, and tested. The distribution surface (A7/A9) is templates. Category B is
+seams and one never-executed function. Category C is deleted until there is data to
+mine. Nothing here has been run against a live LLM key or sent to a prospect.

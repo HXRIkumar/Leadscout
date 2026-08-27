@@ -1,12 +1,11 @@
-"""Reserved intelligence seams (SPEC §3.2/§3.3, §4.4).
+"""Lead scoring (B5).
 
-These modules are architecturally present now (Protocols + schema) but implemented
-only at their stated triggers. Category C cannot exist until capture (A10/A11) has
-accumulated data — the capture substrate is built now, the mining arrives later.
+`scorer.py` holds the explainable opportunity score used by `leadscout rank`.
 
-- scorer.py   B5  — Lead scoring (V1 formula preserved as seed; disabled in flow)
-- winloss.py  C1  — Win/loss analysis (>=5-10 closed outcomes)
-- pricing.py  C2  — Price-to-win model (After 10 clients)
-- patterns.py C3  — Cross-engagement pattern discovery (After 10 clients)
-- relgraph.py C4  — Relationship intelligence (After 10 / 50 clients)
+The Category C mining modules (C1 win/loss, C2 price-to-win, C3 pattern discovery,
+C4 relationship intelligence) were removed in favour of an honest surface: they were
+`NotImplementedError` stubs, and none of them can exist until capture (A10/A11) has
+accumulated real outcomes. The capture substrate they will read — the `outcomes`,
+`interactions`, `contacts` and `patterns` tables — is built and live, so they can be
+added back additively at their triggers. See docs/ROADMAP_PROGRESS.md.
 """
