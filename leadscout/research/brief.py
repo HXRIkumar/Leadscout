@@ -232,6 +232,9 @@ def _compose_markdown(domain, company_name, kernel, dx, cost, score, doc_quality
     lines.append("")
     lines.append(f"**{cost.headline}**")
     lines.append("")
+    if cost.caveat:
+        lines.append(f"> ⚠️ **{cost.caveat}**")
+        lines.append("")
     lines.append(f"- Method: {cost.method}")
     if cost.evidence:
         for e in cost.evidence:
