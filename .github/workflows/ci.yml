@@ -1,0 +1,46 @@
+name: CI
+
+# Lint + tests only. No deploy, no secrets, no network-dependent steps: the test
+# suite mocks httpx with respx and runs the pipeline against no LLM keys, so a
+# clean run here proves the offline path works on a machine with nothing set up.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      # The venv is the only cache: caching uv's wheel store as well would just
+      # store the same packages twice.
+      - name: Cache the venv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-py312-${{ hashFiles('uv.lock', 'pyproject.toml') }}
+          restore-keys: venv-${{ runner.os }}-py312-
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: ruff check
+        run: uv run ruff check leadscout tests
+
+      - name: pytest
+        run: uv run pytest -q
