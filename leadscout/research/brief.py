@@ -7,9 +7,12 @@ verified signals, and the brief to SQLite, and writes data/companies/<domain>/br
 
 from __future__ import annotations
 
+import html as html_lib
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from ..db import init_db, session_scope
 from ..diagnose import CostEstimate, Diagnosis, diagnose, estimate_cost
@@ -44,10 +47,119 @@ class BriefResult:
     runlog: RunLog | None = None
 
 
-def _company_name(domain: str, corpus_titles: dict[str, str]) -> str:
-    # crude: derive from domain; refined naming is A3 future work
-    core = domain.split(".")[0]
-    return core.capitalize()
+# --- company naming -------------------------------------------------------
+# A prospect-facing document must not address a company by a mangled name
+# ("Helpscout"). Preference order: the site's own declared og:site_name, then a
+# <title> segment that provably matches the domain, then a schema.org
+# Organization name, then the domain root. Titles mix the brand with a tagline
+# ("The Conversational AI platform for Ecommerce | Gorgias"), so a title segment
+# is only believed when it matches the domain root — otherwise we would ship a
+# tagline as the company name. Declared fields (og:site_name, schema.org) need no
+# such check: the site stated them itself.
+
+_TITLE_SEPARATORS = re.compile(r"\s*[|\u2013\u2014\u00b7\u2022:\u00bb>]\s*|\s+-\s+")
+_CORP_SUFFIX = re.compile(
+    r"[,\s]+(?:inc|inc\.|llc|l\.l\.c\.|ltd|ltd\.|limited|gmbh|b\.v\.|bv|oy|ab|plc|corp|corp\.|"
+    r"corporation|co\.|s\.a\.|pty|pte)\.?$",
+    re.I,
+)
+# Domain roots are often prefixed for availability; strip before matching.
+_DOMAIN_PREFIXES = ("get", "try", "use", "join", "my", "the", "go")
+
+
+def _clean_name(raw: str) -> str:
+    name = html_lib.unescape(raw or "").strip().strip("\u00ab\u00bb\"'\u2018\u2019\u201c\u201d")
+    name = re.sub(r"\s+", " ", name)
+    name = _CORP_SUFFIX.sub("", name).strip(" ,-\u2013\u2014")
+    return name if 1 < len(name) <= 60 else ""
+
+
+def _domain_roots(domain: str) -> set[str]:
+    root = re.sub(r"[^a-z0-9]", "", domain.split(".")[0].lower())
+    roots = {root}
+    for pre in _DOMAIN_PREFIXES:
+        if root.startswith(pre) and len(root) > len(pre) + 2:
+            roots.add(root[len(pre):])
+    return {r for r in roots if len(r) >= 3}
+
+
+def _matches_domain(name: str, roots: set[str]) -> bool:
+    squashed = re.sub(r"[^a-z0-9]", "", name.lower())
+    return bool(squashed) and any(r in squashed or squashed in r for r in roots)
+
+
+def _head_html(html: str) -> str:
+    """Only the <head>. helpscout.com has <title>Follow us on X / Twitter</title>
+    inside inline SVGs in the body, which would otherwise win."""
+    low = html.lower()
+    end = low.find("</head>")
+    return html[:end] if end != -1 else html[:20000]
+
+
+def _og_site_name(html: str) -> str:
+    for pat in (
+        r'<meta[^>]+property=["\']og:site_name["\'][^>]+content=["\']([^"\']+)',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:site_name["\']',
+    ):
+        m = re.search(pat, html, re.I)
+        if m:
+            return _clean_name(m.group(1))
+    return ""
+
+
+def _title_name(html: str, roots: set[str]) -> str:
+    m = re.search(r"<title[^>]*>(.*?)</title>", _head_html(html), re.I | re.S)
+    if not m:
+        return ""
+    for segment in _TITLE_SEPARATORS.split(html_lib.unescape(m.group(1))):
+        name = _clean_name(segment)
+        if name and len(name.split()) <= 5 and _matches_domain(name, roots):
+            return name
+    return ""
+
+
+def _schema_org_name(html: str) -> str:
+    for m in re.finditer(
+        r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.I | re.S
+    ):
+        try:
+            data = json.loads(m.group(1).strip())
+        except json.JSONDecodeError:
+            continue
+        for node in _ld_nodes(data):
+            types = node.get("@type") or ""
+            types = types if isinstance(types, list) else [types]
+            if any(str(t).lower() == "organization" for t in types):
+                name = _clean_name(str(node.get("name") or ""))
+                if name:
+                    return name
+    return ""
+
+
+def _ld_nodes(data) -> list[dict]:
+    if isinstance(data, dict):
+        nodes = [data]
+        for key in ("@graph", "publisher", "author", "provider"):
+            nodes += _ld_nodes(data.get(key))
+        return nodes
+    if isinstance(data, list):
+        return [n for item in data for n in _ld_nodes(item)]
+    return []
+
+
+def _company_name(domain: str, html_by_url: dict[str, str]) -> str:
+    """Best available company name, homepage first. Never fabricates: falls back
+    to the domain root when nothing on the site states a name we can trust."""
+    roots = _domain_roots(domain)
+    # homepage first: shortest path is the closest thing to "/"
+    pages = sorted(html_by_url.items(), key=lambda kv: len(urlparse(kv[0]).path.rstrip("/")))
+    for _url, html in pages:
+        if not html:
+            continue
+        for candidate in (_og_site_name(html), _title_name(html, roots), _schema_org_name(html)):
+            if candidate:
+                return candidate
+    return domain.split(".")[0].capitalize()
 
 
 def build_brief(url: str, *, use_cache: bool = True, use_llm: bool = True, kernel: Kernel | None = None) -> BriefResult:
@@ -89,7 +201,7 @@ def build_brief(url: str, *, use_cache: bool = True, use_llm: bool = True, kerne
     cost = estimate_cost(signals, kernel)
 
     # 4) diagnose (A4) — consultant-grade, grounded in verified signals + cost
-    company_name = _company_name(domain, {})
+    company_name = _company_name(domain, html_corpus)
     dx = diagnose(signals, kernel, company_name=company_name, cost=cost, use_llm=use_llm)
 
     # 5) opportunity score (explainable, deterministic) for triage/ranking
