@@ -20,6 +20,7 @@ log = get_logger(__name__)
 def browser_fetch(url: str, *, timeout: int | None = None) -> str | None:
     """Render a page with headless Chromium and return its HTML, or None on any failure."""
     try:
+        from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import sync_playwright
     except ImportError:
         log.info("playwright not installed; browser fallback unavailable ([browser] extra)")
@@ -36,6 +37,10 @@ def browser_fetch(url: str, *, timeout: int | None = None) -> str | None:
                 return page.content()
             finally:
                 browser.close()
-    except Exception as e:  # launch/goto/timeout — stay resilient
+    except PlaywrightError as e:
+        # Covers launch failure, navigation failure and timeout — PlaywrightError is
+        # the base class, and TimeoutError derives from it. Narrower than bare
+        # Exception, and still returns None so `polite_fetch` falls back to the
+        # HTML it already has.
         log.info("browser fallback failed for %s: %s", url, e)
         return None

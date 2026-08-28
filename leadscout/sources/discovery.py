@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import httpx
 from sqlalchemy import select
 
 from ..db import init_db, session_scope
@@ -67,7 +68,12 @@ def discover(sources=None, *, limit: int = 50, persist: bool = True) -> list[Can
                 if d and d not in collected:
                     cand.domain = d
                     collected[d] = cand
-        except Exception as e:  # adapters must never crash discovery
+        except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError) as e:
+            # Adapters must not crash discovery, but the catch is scoped to what a
+            # remote source actually does to us: network failure, malformed JSON
+            # (ValueError), and a response whose shape changed (KeyError/IndexError).
+            # A TypeError or AttributeError is a bug in the adapter, and is now
+            # allowed to surface instead of being logged and forgotten.
             log.warning("source %s failed: %s", getattr(src, "name", src), e)
 
     survivors: list[Candidate] = []

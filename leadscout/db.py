@@ -84,6 +84,10 @@ def session_scope() -> Iterator[Session]:
         yield session
         session.commit()
     except Exception:
+        # Deliberately broad, and the one broad catch left in the package. It does
+        # not swallow anything — it rolls back and re-raises — so narrowing it could
+        # only ever leave a transaction open on some exception nobody predicted.
+        # "Roll back on anything" is the correct rule for a transaction boundary.
         session.rollback()
         raise
     finally:

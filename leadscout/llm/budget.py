@@ -17,6 +17,9 @@ from datetime import date
 from pathlib import Path
 
 from ..config import get_settings
+from ..logging import get_logger
+
+log = get_logger(__name__)
 
 # Approx USD per 1M tokens (input, output). ~83 INR/USD. Used to estimate frontier spend.
 # Provider-agnostic: add any model here. Conservative — over-estimates protect the cap.
@@ -68,8 +71,13 @@ class BudgetGuard:
             try:
                 data = json.loads(self._path.read_text(encoding="utf-8"))
                 return _Counters(**data)
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError, TypeError):
+                # Unreadable, malformed, or written by an older schema with
+                # different fields. Start from zero rather than crash a command —
+                # but note that a corrupt file silently resets the spend counters,
+                # which is the one direction this failure should not be quiet in.
+                log.warning("budget file at %s is unreadable; counters reset to zero",
+                            self._path)
         return _Counters()
 
     def _save(self) -> None:

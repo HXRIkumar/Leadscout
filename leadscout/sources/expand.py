@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import re
 
+import httpx
+
 from ..logging import get_logger
 from ..research.fetch import canonical_url, normalize_domain, polite_fetch
 from .base import Candidate
@@ -51,7 +53,8 @@ def similar_companies(
         try:
             r = polite_fetch(canonical_url(seed))
             context = r.clean_text[:600] if r.ok else seed
-        except Exception:
+        except (httpx.HTTPError, OSError):
+            # No context is fine; the seed domain alone still makes a usable prompt.
             context = seed
 
     from ..llm import NoLLMAvailable, llm_complete
@@ -87,7 +90,9 @@ def similar_companies(
             try:
                 if not polite_fetch(canonical_url(domain)).ok:   # domain must actually resolve
                     continue
-            except Exception:
+            except (httpx.HTTPError, OSError):
+                # An invented or dead domain. Dropping it is the whole point of
+                # verify=True, so this is the success path for a bad suggestion.
                 continue
         out.append(cand)
 
