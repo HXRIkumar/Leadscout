@@ -175,3 +175,40 @@ Commit: 344a7e2
 **These numbers are optimistic and the report now says so.** The rules were tuned against the same 26 pages that measured them, and 26 is too few to carve out a held-out split. `eval/RESULTS.md` states this as a limitation in its own right and names the remedy: **the first honest test of these numbers is the sixth company labelled.** That is the highest-value next task, ahead of any further tuning.
 Note: the one remaining false positive is instructive and was left alone — "Gaia completely transformed how we manage our knowledge base" on gorgias.com/blog is a *customer testimonial*. It is first-person, so the self-reference guard passes it, but the first person is the customer's, not Gorgias's. Distinguishing those needs more than a keyword window, and inventing a rule for a single sentence would be exactly the overfitting the report warns about.
 Note: the improvement is visible in the demo without any prompting. `leadscout brief plausible.io --offline` used to surface three signals, all three false positives; it now surfaces 11 genuine ones and leads with the single best sentence in the corpus — *"With all this success also comes a growing volume of support requests."* The README's offline-demo numbers were re-measured after the change rather than left stale.
+
+---
+
+## Pass 2 — closing state
+
+**The queue is finished.** Tasks 1-3 landed in pass 1; tasks 4-13 landed in this pass. Nothing is BLOCKED as a whole task; two *sub-items* need a human decision and are flagged below.
+
+Verify at close: `.venv/bin/python -m pytest -q` -> **255 passed, exit 0** (baseline was 75). `ruff check leadscout tests migrations eval` clean. `python -m eval --check` -> baseline OK. Working tree clean; 22 commits this pass, each scoped to one task.
+
+**Hard rules, audited at close.**
+- **Zero paid API calls.** `data/budget.json` still reads `frontier_inr: 3.18821675`, dated `2026-07-07` — untouched all night. Every provider test is respx-mocked; `--with-llm` refuses to run.
+- **`.env` never read, printed, logged or committed.** `git log --all -- .env` is empty.
+- **No live calls to HN/YC/Brave/GitHub/Hunter.** GitHub enrichment is now explicitly disabled under `--offline`.
+- **`USE_BROWSER_FALLBACK` never enabled**; no Chromium downloaded.
+- **No downgrade or data migration.** `downgrade()` raises, and a test fails the build on any `drop_table`/`drop_column`/`alter_column` in a revision. `data/leadscout.sqlite` backed up before task 5; integrity_check ok; every pre-existing row count identical, only `alembic_version` added.
+- **Cached crawls untouched.** All 26 `page_text_hash` values still match. Verified after every task that touched fetching, and once more at close.
+- **No email sent, no SMTP, no mail API.**
+
+**What moved, measured rather than asserted.**
+
+| | Before tonight | Now |
+|---|---|---|
+| Tests | 75 | **255** |
+| Extraction precision | unmeasured ("moderate") | **91.7%** |
+| Extraction recall | unmeasured ("good") | **57.9%** |
+| Verifier false-drop rate | unmeasured | **0.0%** (37.6% when first measured) |
+| Fabricated headcount risk | `24/7` -> "$462,000/yr" | fixed, caveated inline when unknown |
+| CI | none | lint + tests + an extraction regression gate |
+| Migrations | ADD-COLUMN shim only | Alembic, forward-only, drift-tested |
+| Offline demo | impossible (10 live fetches) | `--offline` opens no socket |
+
+**Two questions for a human. Neither blocks anything; both cap what the repo can prove.**
+
+1. **May the 26 labelled pages be committed under `eval/fixtures/`?** (~380KB of cleaned text scraped from five third-party marketing sites, into a repo with a GitHub remote.) Until then the CI extraction gate cannot score anything on a fresh checkout — it emits a warning annotation saying so and runs the harness's unit tests instead, rather than passing green having measured nothing. It is a redistribution call, and it turns on whether that remote is public, which HARD RULE 3 stopped me checking. Options written up in "CI cannot run the gate" in `eval/RESULTS.md`. (Task 6)
+2. **`demos.brief_id` is `NOT NULL` in the long-lived `data/leadscout.sqlite` but nullable in `models.py`**, so `leadscout demo <domain>` raises IntegrityError there for a company with no brief. Accept a batch-mode revision that rebuilds the table (backup first), or reset the database per the README? Not fixed here: relaxing NOT NULL in SQLite is a table rebuild, i.e. a data migration. Fresh databases are unaffected. (Task 5)
+
+**The most valuable next task is not more tuning.** `eval/` now reports 91.7% precision, but the rules were tuned against the same 26 pages that measured them and there is no held-out split. **Label a sixth company.** Until then the number is a regression baseline, not a measurement. Second priority: the fixtures contain no job listings at all, so `support_hiring` — the primary ICP trigger in `kernel/icp_signals.md` — has zero true positives available and its recall is unmeasured rather than good.
