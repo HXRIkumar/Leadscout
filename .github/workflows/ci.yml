@@ -40,7 +40,45 @@ jobs:
         run: uv sync --frozen --extra dev
 
       - name: ruff check
-        run: uv run ruff check leadscout tests migrations
+        run: uv run ruff check leadscout tests migrations eval
 
       - name: pytest
         run: uv run pytest -q
+
+  # Extraction quality gate. Fails the build if precision, recall, evidence accuracy
+  # or the verifier false-drop rate regresses past the floors in eval/baseline.json.
+  #
+  # The gate needs the cached crawls under data/companies/, which are gitignored, so
+  # on a fresh checkout it cannot run. It says so loudly instead of passing quietly —
+  # a green check that measured nothing is worse than no check. See "CI cannot run
+  # the gate" in eval/RESULTS.md for the decision this is waiting on.
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Cache the venv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-py312-${{ hashFiles('uv.lock', 'pyproject.toml') }}
+          restore-keys: venv-${{ runner.os }}-py312-
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Extraction baseline gate
+        run: |
+          if [ -d data/companies ]; then
+            uv run python -m eval --check
+          else
+            echo "::warning title=Extraction gate did not run::data/companies/ is gitignored, so precision and recall were NOT measured on this run. Harness code is still covered by tests/test_eval_harness.py."
+            echo "Fixtures absent - running the fixture-independent harness tests only."
+            uv run pytest -q tests/test_eval_harness.py
+          fi

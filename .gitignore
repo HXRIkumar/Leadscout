@@ -28,3 +28,4 @@ build/
 
 # Alembic scratch
 migrations/versions/__pycache__/
+eval/__pycache__/
