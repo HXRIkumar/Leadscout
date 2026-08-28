@@ -8,11 +8,11 @@ Offline against the cached crawls in `data/companies/`. No network call, no LLM 
 
 | Metric | Value | Basis |
 |---|---|---|
-| Overall precision | 10.5% | 2 correct of 19 emitted |
-| Overall recall | 10.5% | 2 found of 19 present |
-| Overall F1 | 10.5% |  |
-| Evidence-level accuracy | 50.0% | 1 of 2 true positives cited an accepted sentence |
-| Verifier false-drop rate | 37.6% | genuine claims rejected after realistic quote damage |
+| Overall precision | 91.7% | 11 correct of 12 emitted |
+| Overall recall | 57.9% | 11 found of 19 present |
+| Overall F1 | 71.0% |  |
+| Evidence-level accuracy | 81.8% | 9 of 11 true positives cited an accepted sentence |
+| Verifier false-drop rate | 0.0% | genuine claims rejected after realistic quote damage |
 
 **Read the precision number first.** It is the one that decides whether a brief can be sent to a company. Recall costs an opportunity; precision costs credibility, and this tool writes documents that go to real people.
 
@@ -57,19 +57,12 @@ Labelling rule, applied mechanically: *a signal is expected on a page if and onl
 
 | Signal type | Precision | Recall | F1 | TP | FP | FN | Support |
 |---|---|---|---|---|---|---|---|
-| `ai_native` *(anti)* | 100.0% | 22.2% | 36.4% | 2 | 0 | 7 | 9 |
-| `docs_lagging` | 0.0% | n/a | n/a | 0 | 2 | 0 | 0 |
-| `funding_event` | 0.0% | n/a | n/a | 0 | 1 | 0 | 0 |
-| `growth_pressure` | n/a | 0.0% | n/a | 0 | 0 | 7 | 7 |
-| `help_center` | 0.0% | 0.0% | n/a | 0 | 3 | 3 | 3 |
-| `support_complaints` | 0.0% | n/a | n/a | 0 | 1 | 0 | 0 |
-| `support_hiring` | 0.0% | n/a | n/a | 0 | 7 | 0 | 0 |
-| `support_widget` | 0.0% | n/a | n/a | 0 | 3 | 0 | 0 |
-| **overall** | 10.5% | 10.5% | 10.5% | 2 | 17 | 17 | 19 |
+| `ai_native` *(anti)* | 100.0% | 77.8% | 87.5% | 7 | 0 | 2 | 9 |
+| `growth_pressure` | 100.0% | 42.9% | 60.0% | 3 | 0 | 4 | 7 |
+| `help_center` | 50.0% | 33.3% | 40.0% | 1 | 1 | 2 | 3 |
+| **overall** | 91.7% | 57.9% | 71.0% | 11 | 1 | 8 | 19 |
 
-Signal types with no labelled instance and no prediction anywhere in the fixture set: `agency`, `community_gap`. Their precision and recall are undefined, not perfect.
-
-**Types that only ever fire wrongly.** `docs_lagging` (2 FP, 0 TP), `funding_event` (1 FP, 0 TP), `support_complaints` (1 FP, 0 TP), `support_hiring` (7 FP, 0 TP), `support_widget` (3 FP, 0 TP). Across five real companies these rules produced nothing but false positives. That is the single most actionable result in this report.
+Signal types with no labelled instance and no prediction anywhere in the fixture set: `agency`, `community_gap`, `funding_event`, `support_complaints`, `support_hiring`. Their precision and recall are undefined, not perfect.
 
 ## Verifier false-drop rate
 
@@ -88,114 +81,62 @@ Each row scores only the quotes that perturbation actually altered. A perturbati
 | straight quotes curled | n/a | no quote altered |
 | em/en dash to hyphen | n/a | no quote altered |
 | HTML entity escaped | n/a | no quote altered |
-| trailing ellipsis | 100.0% | 32/32 |
-| list marker prepended | 100.0% | 32/32 |
+| trailing ellipsis | 0.0% | 0/32 |
+| list marker prepended | 0.0% | 0/32 |
 | list marker stripped | n/a | no quote altered |
 | truncated to 70% | 0.0% | 0/32 |
-| first letter capitalised | 100.0% | 13/13 |
+| first letter capitalised | 0.0% | 0/13 |
 
-**Realistic false-drop rate (excluding the identity control): 37.6%.**
+**Realistic false-drop rate (excluding the identity control): 0.0%.**
 
-The perturbations that actually cost evidence:
-
-- **trailing ellipsis** — 100.0%. e.g. `trusted by thousands of companies that have switched from Google Analytics…` from `https://plausible.io`
-- **list marker prepended** — 100.0%. e.g. `- trusted by thousands of companies that have switched from Google Analytics` from `https://plausible.io`
-- **first letter capitalised** — 100.0%. e.g. `Trusted by thousands of companies that have switched from Google Analytics` from `https://plausible.io`
+No perturbation in the suite caused a single false drop. `normalize_ws` absorbs whitespace damage, and substring matching absorbs truncation. The layer is more robust than its reputation — but see the limits below before reading this as a clean bill of health.
 
 ## Confusion cases
 
-17 false positives, 17 false negatives, 1 right-type-wrong-quote.
+1 false positives, 8 false negatives, 2 right-type-wrong-quote.
 
 ### False positives — text that reached a brief and should not have
 
-**`support_hiring`** — 7 case(s)
-
-- `https://tailscale.com/pricing`
-  > Choose your plan on the Billing page of the admin console and reach out to our Support team—we’ll take care of applying the discount.
-- `https://gorgias.com`
-  > See exactly how much revenue your support team generates
-- `https://gorgias.com/careers`
-  > Aleksandra Pavic - Customer Success - Belgrade
-- `https://gorgias.com/blog`
-  > Ticket volume is the total number of customer inquiries your support team receives across all channels — email, live chat, phone, social media, and contact forms — within a specific time period.
-- …and 3 more
-
-**`support_widget`** — 3 case(s)
-
-- `https://gorgias.com`
-  > Get to know Gorgias
-- `https://intercom.com`
-  > Intercom and Fin are built together, so you have full visibility across your entire operation, and your team and Fin can collaborate seamlessly to deliver perfect customer experiences.
-- `https://helpscout.com`
-  > Help Scout brings context, collaboration, and AI inside the flow of support, so your team can make fast, exceptional service the standard.
-
-**`help_center`** — 3 case(s)
+**`help_center`** — 1 case(s)
 
 - `https://gorgias.com/blog`
-  > Search “export tickets” or “ticket report” in your platform’s help center.
-- `https://intercom.com/help-center`
-  > See how your content is performing across every touchpoint including Fin, Copilot and on your Help Center with detailed reporting.
-- `https://intercom.com/pricing`
-  > - Public help center
-
-**`docs_lagging`** — 2 case(s)
-
-- `https://plausible.io/blog`
-  > - Plausible Analytics story on the Changelog podcastLast month we joined Adam Stacoviak and Jerod Santo over at changelog.com to talk about Plausible Analytics.
-- `https://plausible.io/changelog`
-  > What's new in Plausible Analytics
-
-**`funding_event`** — 1 case(s)
-
-- `https://gorgias.com`
-  > Backed by the best
-
-**`support_complaints`** — 1 case(s)
-
-- `https://intercom.com/blog/feed`
-  > At Fin, we started by correlating CX Score with operational metrics like first response time and time to close.
+  > Gaia completely transformed how we manage our knowledge base
 
 ### False negatives — real evidence the extractor never found
 
-**`growth_pressure`** — 7 case(s)
+**`growth_pressure`** — 4 case(s)
 
-- `https://plausible.io`
-  > trusted by thousands of companies that have switched from Google Analytics
-- `https://plausible.io/about`
-  > More than 19,000 paying subscribers use Plausible
-- `https://plausible.io/blog`
-  > grown from less than 100 subscribers to more than 4,000 subscribers
 - `https://plausible.io/changelog`
   > reached $1M ARR and are counting stats on 66,000+ sites
-- …and 3 more
-
-**`ai_native`** — 7 case(s)
-
 - `https://gorgias.com`
-  > The #1 Helpdesk + AI Agent built to drive sales
-- `https://gorgias.com/ai-agent-support-skills`
-  > Leading brands are embracing conversational AI
+  > We power customer conversations for 40% of Shopify brands
+- `https://gorgias.com/blog`
+  > we work with over 16,000 ecommerce brands
 - `https://intercom.com/careers`
-  > the leader in the new category of AI Customer Agents
-- `https://intercom.com/help-center`
-  > AI-powered helpdesk
-- …and 3 more
+  > one of the fastest companies to grow from $1m to $50m ARR
 
-**`help_center`** — 3 case(s)
+**`help_center`** — 2 case(s)
 
 - `https://plausible.io/docs`
   > Plausible Analytics documentation
 - `https://tailscale.com/docs`
   > Explore reference guides for Tailscale tools and features
-- `https://intercom.com/blog/feed`
-  > we have extensive public documentation of our product on our website, in our help center
+
+**`ai_native`** — 2 case(s)
+
+- `https://gorgias.com`
+  > The #1 Helpdesk + AI Agent built to drive sales
+- `https://helpscout.com`
+  > AI that multiplies your team
 
 ### Right signal, wrong sentence
 
-**`ai_native`** — 1 case(s)
+**`ai_native`** — 2 case(s)
 
 - `https://gorgias.com/blog`
-  > An AI copilot in customer service is an assistant that works alongside a human support agent inside the helpdesk.
+  > Conversational AI is actively increasing revenue, with 79% of brands reporting that AI-driven interactions have increased sales and conversion in their business
+- `https://intercom.com/careers`
+  > We want to be a defining AI company—one people point to when they tell the story of this era
 
 ## Crawl quality (not scored)
 
@@ -211,6 +152,8 @@ Cached pages whose cleaned text is byte-identical. The crawler spends its 8-page
 ## What this harness does not tell you
 
 - **The dataset is five companies and one labeller.** The labels are a careful reading, not an adjudicated gold standard, and nobody has double-scored them. Treat the numbers as a regression baseline first and an absolute measure second.
+
+- **The extractor has since been tuned against these same labels, so these numbers are optimistic.** The rules were changed in response to the failures this harness reported, and then re-scored on the set that reported them. That is fitting to the test set, and there is no held-out split — 26 pages is too few to carve one out of. The changes were each written as a general rule about English rather than a patch for a specific sentence (a signal about the company is not marked by *your*; a role name is not a hiring event; funding needs a word that can only mean funding), which is the best available defence, but it is not a substitute for fresh data. **The first honest test of these numbers is the sixth company labelled.**
 
 - **Three of the five fixtures are support-tooling vendors** (Intercom, Gorgias, Help Scout). That over-represents self-referential false positives and under-represents the actual ICP, which is a company *buying* support tooling rather than selling it.
 

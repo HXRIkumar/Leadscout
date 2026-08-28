@@ -19,7 +19,7 @@ pilot. `SPEC.md` is the authoritative architecture.
 ```bash
 uv venv --python 3.12
 uv pip install -e ".[dev]"
-uv run pytest -q                 # 231 tests, no network, no keys
+uv run pytest -q                 # 255 tests, no network, no keys
 uv run leadscout initdb
 uv run leadscout kernel          # the locked niche
 ```
@@ -42,9 +42,13 @@ uv run python -m eval                         # score the extractor against labe
 
 `--offline` is a hard guarantee rather than a preference: an uncached page is
 reported as a miss and no socket is opened, not even for `robots.txt`, and GitHub
-enrichment is skipped. Verified by replacing `socket.connect` with a raising stub and
-running the brief anyway — it completes with 5 pages, 3 verified signals and a 38/100
-score, having opened nothing.
+enrichment is skipped. Verified by replacing `socket.connect` and
+`socket.getaddrinfo` with a raising stub and running the brief anyway — it completes
+with 5 pages, 11 verified signals and a 44/100 score, having opened nothing.
+
+Before the extraction fixes below, that same command surfaced three signals and all
+three were false positives. It now leads with the best sentence in the corpus:
+*"With all this success also comes a growing volume of support requests."*
 
 > **`data/` is gitignored, so a fresh clone does not have the crawls.** The five
 > cached companies live on the author's machine. Whether to commit ~380KB of scraped
@@ -69,32 +73,51 @@ cannot be matched against the fetched text is dropped and logged, never shown.
 pages deliberately labelled with nothing at all — because that is where precision is
 measured. Full write-up in [`eval/RESULTS.md`](eval/RESULTS.md).
 
-| Metric | Heuristic extractor |
-|---|---|
-| Precision | **10.5%** (2 correct of 19 emitted) |
-| Recall | **10.5%** (2 found of 19 present) |
-| F1 | 10.5% |
-| Evidence-level accuracy | 50% — of the true positives, half cited the right sentence |
-| Verifier false-drop rate | **37.6%** of genuine claims rejected after ordinary quote damage |
+| Metric | First measurement | After acting on it |
+|---|---|---|
+| Precision | 10.5% | **91.7%** (11 correct of 12 emitted) |
+| Recall | 10.5% | **57.9%** (11 found of 19 present) |
+| F1 | 10.5% | **71.0%** |
+| Evidence-level accuracy | 50% | **81.8%** — did the true positive cite the right sentence |
+| Verifier false-drop rate | 37.6% | **0.0%** |
 
-Those numbers are bad, and publishing them is the point. What they say concretely:
+The first column is what the harness found the day it was written, and it is the
+more useful number: it is what the tool scored before anyone tuned it. The failures
+were specific, so the fixes could be too.
 
 - **Five of the ten signal rules produced nothing but false positives** across five
-  real companies. `support_hiring` fired seven times and was wrong every time —
-  mostly on "reach out to our Support team" in a pricing footer and on a job title in
-  an employee testimonial. `support_widget` matches "Gorgias" on gorgias.com, so
-  every support vendor self-identifies as its own prospect. `docs_lagging` fires on
+  real companies. `support_hiring` fired seven times and was wrong every time, mostly
+  on "reach out to our Support team" in a pricing footer and on a job title in an
+  employee testimonial. `support_widget` matched "Gorgias" on gorgias.com, so every
+  support vendor identified itself as its own prospect. `docs_lagging` fired on
   plausible.io's changelog, whose first line is "Plausible is updated multiple times
   per week" — evidence of the exact opposite of the signal.
-- **The fail-closed verifier is brittle in a specific, fixable way.** Whitespace
-  damage and truncation are absorbed cleanly at 0%. But a trailing ellipsis loses
-  100% of genuine quotes, a prepended list marker loses 100%, and capitalising the
-  first letter of a mid-sentence quote loses 100% of the quotes it applies to,
-  because `verify_quote` does no case folding.
-- **`support_hiring` has zero true positives available anywhere in the corpus.** It
-  is the primary ICP trigger, and every cached careers page turned out to be a
-  culture page with no job listings. That is a gap in the fixtures, not a verdict on
-  the extractor.
+
+  Fixed by three general rules rather than three patches: a sentence that says *your*
+  is addressing the reader, not describing the company; a role name is not a hiring
+  event without a hiring word; funding needs a word that can only mean funding. The
+  two rules that duplicated a structured detector — widget fingerprints in HTML, RSS
+  changelog entries — were deleted, because a company mentioning "Zendesk" in prose is
+  not evidence it uses Zendesk, while a Zendesk script tag is.
+- **The fail-closed verifier was brittle in one specific way: it did no case
+  folding.** A trailing ellipsis lost 100% of genuine quotes, a prepended list marker
+  100%, and capitalising a mid-sentence quote's first letter 100% of the quotes it
+  applied to. Matching now folds whitespace, case, curly quotes, dash width and
+  truncation markers — and nothing else, so a paraphrase is still rejected. On a
+  match the **exact source substring is recovered and replaces the quote**, so
+  leniency in matching never becomes a paraphrase in a document.
+- **The 3-per-signal-type cap was applied during extraction**, across the whole
+  corpus, so a genuine "AI-powered helpdesk" on Intercom's help-centre page scored as
+  a miss purely because three earlier pages had used up the type's budget. Extraction
+  is now uncapped and the *document* prints the strongest few of each type.
+- **`support_hiring` still has zero true positives available anywhere in the
+  corpus.** It is the primary ICP trigger, and every cached careers page turned out
+  to be a culture page with no job listings. That is a gap in the fixtures, not a
+  verdict on the extractor, and it is the first thing more labelling should fix.
+
+**These numbers are optimistic and the report says so.** The rules were tuned against
+the same 26 pages that measured them, and 26 is too few to hold out a split. The
+first honest test is the sixth company labelled.
 
 CI runs the harness and fails the build if precision, recall, evidence accuracy or
 the false-drop rate regresses past `eval/baseline.json` — with the caveat about
@@ -133,8 +156,10 @@ Read this section before trusting any output.
    `use_llm=True` branch is mock-tested only. The wire formats and model IDs are
    written from documentation and have never received a real response, so the first
    real call may simply 400. Everything measured above is the deterministic path.
-2. **Extraction precision is 10.5%** on the only labelled data that exists. Read the
-   evidence quotes, not the signal labels.
+2. **Extraction precision is 91.7% on 26 pages that the extractor was tuned
+   against**, which is the only labelled data that exists. Recall is 57.9%, so
+   roughly two in five real signals are still missed. Read the evidence quotes,
+   not the signal labels.
 3. **The cost-of-problem figure is an estimate, not a measurement.** It comes from
    the kernel's cost model. When no support headcount is published it rests on a
    default of 3 reps and says so inline in the headline; it does not guess a number

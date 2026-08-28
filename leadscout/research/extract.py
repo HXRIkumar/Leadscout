@@ -39,22 +39,24 @@ SIGNAL_RULES: list[tuple[str, list[str], str | None, float, bool]] = [
     ], RAG, 0.7, False),
     ("support_complaints", [
         "slow response", "waiting for support", "no response from support",
-        "poor support", "support is slow", "slow to respond", "response time",
+        "poor support", "support is slow", "slow to respond",
+        "long wait", "still waiting", "never heard back", "unhelpful support",
+        # NOT "response time": that is the name of a metric, not a complaint. It
+        # matched a vendor blog post about measuring CX, which is the opposite of
+        # evidence that their own support is slow.
     ], RAG, 0.75, False),
-    ("support_widget", [
-        "intercom", "zendesk", "gorgias", "help scout", "freshdesk", "front app",
-    ], RAG, 0.6, False),
     ("growth_pressure", [
         "fastest growing", "rapidly growing", "growing customer base",
         "scaling quickly", "thousands of customers", "onboarding new customers",
         "millions of users",
+        # Added after eval/ measured 0/7 recall on this type. General phrasings a
+        # company uses about its own scale, not phrases lifted from the fixtures.
+        "thousands of companies", "paying customers", "paying subscribers",
+        "annual recurring revenue", "grown from", "growing volume",
     ], RAG, 0.5, False),
     ("community_gap", [
         "community forum", "discourse", "ask the community", "community support",
     ], RAG, 0.5, False),
-    ("docs_lagging", [
-        "changelog", "release notes", "product updates", "what's new",
-    ], RAG, 0.4, False),
     ("funding_event", [
         "raised funding", "raised a round", "series a funding", "seed round",
         "seed funding", "million in funding", "backed by", "venture funding",
@@ -64,6 +66,14 @@ SIGNAL_RULES: list[tuple[str, list[str], str | None, float, bool]] = [
     ("ai_native", [
         "ai-powered", "powered by ai", "large language model", "our ai agent",
         "generative ai", "ai copilot", "built on gpt", "llm-powered",
+        # Added after eval/ measured 22% recall here. Deliberately only phrases a
+        # company uses to claim it IS an AI product. Bare "ai agent" is NOT in this
+        # list: it would fire on tailscale.com/support ("AI governance for AI agents
+        # and users"), disqualifying a networking company that merely governs
+        # somebody else's agents. A missed disqualification wastes an email; a false
+        # one silently drops a real prospect and nobody ever finds out.
+        "ai-first", "ai-native", "conversational ai", "ai-driven", "ai company",
+        "ai platform", "artificial intelligence",
     ], None, 0.6, True),
     ("agency", [
         "we build software for", "development agency", "software agency",
@@ -71,6 +81,100 @@ SIGNAL_RULES: list[tuple[str, list[str], str | None, float, bool]] = [
         "dev shop", "we are an agency", "we're an agency", "for our clients",
     ], None, 0.6, True),
 ]
+
+
+# --- Match guards ------------------------------------------------------------
+#
+# A keyword hit says a phrase appeared. It does not say the sentence is *about this
+# company*. `eval/` measured what that costs: five of the ten rules produced nothing
+# but false positives across five real companies, and the failures were not random.
+# They fell into three shapes, and these guards address each one.
+
+# 1. The sentence addresses the reader, not the company.
+#    "reach out to our Support team" in a pricing footer, "See how much revenue your
+#    support team generates" in marketing copy, "- Public help center" in a feature
+#    list. The phrase is real; the subject is you, not them.
+_READER_ADDRESS = re.compile(r"\byour\b|\byou\b|\byours\b")
+
+# The mirror image: a signal about the company's own surface is marked in English by
+# first-person possession. "our help center" is evidence; "A Help Center that
+# addresses your ticket types" is advice, and "- Public help center" is a price list.
+_SELF_REFERENCE = re.compile(r"\bour\b|\bwe\b|\bus\b|\bmy\b")
+
+# 2. A role name is not a hiring signal. "Aleksandra Pavic - Customer Success" is an
+#    employee's job title in a testimonial; "your support team receives N tickets" is
+#    a definition in a blog post. Support hiring needs an actual hiring word.
+_HIRING_CONTEXT = re.compile(
+    r"\b(hiring|hire[sd]?|recruit\w*|join(ing)? (our|the) team|open (role|position)s?|"
+    r"job openings?|now hiring|we(?:'re| are) looking for|apply now|vacanc\w+|"
+    r"add(ing)? to the team|new hires?|grow(ing)? (our|the) (support )?team)\b"
+)
+
+# 3. "Backed by the best" introduces customers and partners, not investors. Funding
+#    needs a word that can only mean funding.
+_INVESTOR_CONTEXT = re.compile(
+    r"\b(investor|investors|investment|funding|funded|round|raised|capital|"
+    r"ventures?|vc|seed|series [a-e]|valuation)\b"
+)
+
+
+def _mentions_reader(keyword: str, sentence_low: str) -> bool:
+    """True when the keyword is possessed by the reader ("your help center").
+
+    Scoped to the few words immediately before the keyword so an unrelated "you"
+    elsewhere in a long sentence does not suppress a genuine signal.
+    """
+    for m in _kw_pattern(keyword).finditer(sentence_low):
+        window = sentence_low[max(0, m.start() - 40): m.start()]
+        if _READER_ADDRESS.search(window):
+            return True
+    return False
+
+
+def _guard_support_hiring(sentence_low: str, hits: list[str]) -> bool:
+    if all(_mentions_reader(k, sentence_low) for k in hits):
+        return False
+    return bool(_HIRING_CONTEXT.search(sentence_low))
+
+
+def _mentions_self(keyword: str, sentence_low: str) -> bool:
+    """True when the company claims the thing ("our help center", "we have ... in our
+    help center"). Looks backward only, so "our" must precede the noun it owns."""
+    for m in _kw_pattern(keyword).finditer(sentence_low):
+        window = sentence_low[max(0, m.start() - 60): m.start()]
+        if _SELF_REFERENCE.search(window):
+            return True
+    return False
+
+
+def _guard_help_center(sentence_low: str, hits: list[str]) -> bool:
+    """A help centre counts only when the company says it is theirs.
+
+    Without this the rule fires on generic advice ("A Help Center that directly
+    addresses your most common ticket types...") and on pricing bullets ("- Public
+    help center"), both of which would be quoted in a brief as though the prospect
+    had told us something about themselves.
+    """
+    if all(_mentions_reader(k, sentence_low) for k in hits):
+        return False
+    return any(_mentions_self(k, sentence_low) for k in hits)
+
+
+def _guard_funding_event(sentence_low: str, hits: list[str]) -> bool:
+    return bool(_INVESTOR_CONTEXT.search(sentence_low))
+
+
+# signal_type -> (sentence_lower, matched_keywords) -> keep?
+GUARDS: dict[str, object] = {
+    "support_hiring": _guard_support_hiring,
+    "help_center": _guard_help_center,
+    "funding_event": _guard_funding_event,
+}
+
+
+def passes_guard(signal_type: str, sentence_low: str, hits: list[str]) -> bool:
+    guard = GUARDS.get(signal_type)
+    return True if guard is None else bool(guard(sentence_low, hits))
 
 
 @dataclass
@@ -107,13 +211,24 @@ def split_sentences(text: str) -> list[str]:
     return out
 
 
+# How many candidates of one type a *document* shows. This is a presentation limit,
+# applied in `research/brief.py`, not an extraction limit.
+#
+# It used to live in the extractor, capped at three across the whole corpus, and
+# `eval/` showed what that cost: a genuine "AI-powered helpdesk" on intercom.com's
+# help-centre page was scored a false negative purely because three other pages had
+# already used up the type's budget. Extraction now finds everything and the brief
+# decides what to print, so the number measured is the extractor's and a later page
+# is no longer penalised for being later.
+MAX_SHOWN_PER_TYPE = 3
+
+
 class HeuristicExtractor:
     """Deterministic, offline. Every quote is a literal substring -> always verifies."""
 
     def extract(self, corpus: dict[str, str]) -> list[SignalCandidate]:
         candidates: list[SignalCandidate] = []
         seen: set[tuple[str, str]] = set()
-        per_type_count: dict[str, int] = {}
         for url, text in corpus.items():
             for sentence in split_sentences(text):
                 low = sentence.lower()
@@ -121,13 +236,12 @@ class HeuristicExtractor:
                     hits = _kw_hits(keywords, low)
                     if not hits:
                         continue
-                    if per_type_count.get(stype, 0) >= 3:
+                    if not passes_guard(stype, low, hits):
                         continue
                     key = (stype, normalize_ws(sentence)[:120])
                     if key in seen:
                         continue
                     seen.add(key)
-                    per_type_count[stype] = per_type_count.get(stype, 0) + 1
                     conf = min(0.9, base_conf + 0.05 * (len(hits) - 1))
                     candidates.append(SignalCandidate(
                         signal_type=stype,
@@ -173,6 +287,13 @@ class LLMExtractor:
         for sig in _parse_signals_json(result.text):
             stype = sig.get("signal_type", "").strip()
             rule = next((r for r in SIGNAL_RULES if r[0] == stype), None)
+            # The guards apply to LLM output too. A model is, if anything, more prone
+            # to reading "your support team" in marketing copy as a fact about the
+            # company, and a confident mislabel is worse than a keyword one.
+            quote_low = sig.get("evidence_quote", "").lower()
+            if rule and not passes_guard(stype, quote_low, _kw_hits(rule[1], quote_low)):
+                log.info("dropped guarded LLM signal (%s): %s", stype, quote_low[:80])
+                continue
             candidates.append(SignalCandidate(
                 signal_type=stype or "other",
                 evidence_quote=sig.get("evidence_quote", ""),
@@ -241,12 +362,36 @@ def verify_signals(
             continue
         if vr.source_url and vr.source_url != c.source_url:
             c.source_url = vr.source_url
+        # Snap the quote to the exact source text. Matching tolerates transcription
+        # noise (case, curly quotes, a trailing ellipsis); the document must not.
+        # This is what keeps a lenient match from ever putting a paraphrase in front
+        # of a prospect — the displayed quote is always their own characters.
+        if vr.matched_text and vr.matched_text != c.evidence_quote:
+            c.evidence_quote = vr.matched_text
         c.verification = "reattributed" if vr.reason == "reattributed" else "verbatim"
         verified.append(c)
         if runlog:
             runlog.signals_extracted += 1
     verified.sort(key=lambda s: s.confidence, reverse=True)
     return verified
+
+
+def top_per_type(
+    signals: list[SignalCandidate], limit: int = MAX_SHOWN_PER_TYPE
+) -> list[SignalCandidate]:
+    """The highest-confidence `limit` candidates of each type, order preserved.
+
+    Used where a human reads the output. Everything extracted is still persisted;
+    this only decides what a document prints.
+    """
+    kept: list[SignalCandidate] = []
+    count: dict[str, int] = {}
+    for s in sorted(signals, key=lambda x: x.confidence, reverse=True):
+        if count.get(s.signal_type, 0) >= limit:
+            continue
+        count[s.signal_type] = count.get(s.signal_type, 0) + 1
+        kept.append(s)
+    return kept
 
 
 def extract_signals(

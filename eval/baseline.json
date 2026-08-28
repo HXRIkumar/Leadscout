@@ -1,74 +1,39 @@
 {
   "_comment": "Floors CI enforces. Set 5 points below the measured numbers so ordinary label edits do not break the build, but a real regression does. Ceilings (any key ending in false_drop_rate) are maxima. Raise these deliberately when the extractor genuinely improves.",
   "floors": {
-    "evidence_accuracy": 0.45,
-    "overall_precision": 0.0553,
-    "overall_recall": 0.0553,
-    "verifier_realistic_false_drop_rate": 0.3956
+    "evidence_accuracy": 0.7682,
+    "overall_precision": 0.8667,
+    "overall_recall": 0.5289,
+    "verifier_realistic_false_drop_rate": 0.02
   },
   "measured": {
-    "evidence_accuracy": 0.5,
-    "overall_f1": 0.10526315789473684,
-    "overall_precision": 0.10526315789473684,
-    "overall_recall": 0.10526315789473684,
+    "evidence_accuracy": 0.8181818181818182,
+    "overall_f1": 0.7096774193548387,
+    "overall_precision": 0.9166666666666666,
+    "overall_recall": 0.5789473684210527,
     "per_type": {
       "ai_native": {
-        "fn": 7,
+        "fn": 2,
         "fp": 0,
         "precision": 1.0,
-        "recall": 0.2222222222222222,
-        "tp": 2
-      },
-      "docs_lagging": {
-        "fn": 0,
-        "fp": 2,
-        "precision": 0.0,
-        "recall": null,
-        "tp": 0
-      },
-      "funding_event": {
-        "fn": 0,
-        "fp": 1,
-        "precision": 0.0,
-        "recall": null,
-        "tp": 0
+        "recall": 0.7777777777777778,
+        "tp": 7
       },
       "growth_pressure": {
-        "fn": 7,
+        "fn": 4,
         "fp": 0,
-        "precision": null,
-        "recall": 0.0,
-        "tp": 0
+        "precision": 1.0,
+        "recall": 0.42857142857142855,
+        "tp": 3
       },
       "help_center": {
-        "fn": 3,
-        "fp": 3,
-        "precision": 0.0,
-        "recall": 0.0,
-        "tp": 0
-      },
-      "support_complaints": {
-        "fn": 0,
+        "fn": 2,
         "fp": 1,
-        "precision": 0.0,
-        "recall": null,
-        "tp": 0
-      },
-      "support_hiring": {
-        "fn": 0,
-        "fp": 7,
-        "precision": 0.0,
-        "recall": null,
-        "tp": 0
-      },
-      "support_widget": {
-        "fn": 0,
-        "fp": 3,
-        "precision": 0.0,
-        "recall": null,
-        "tp": 0
+        "precision": 0.5,
+        "recall": 0.3333333333333333,
+        "tp": 1
       }
     },
-    "verifier_realistic_false_drop_rate": 0.375609756097561
+    "verifier_realistic_false_drop_rate": 0.0
   }
 }

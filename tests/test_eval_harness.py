@@ -139,28 +139,42 @@ def test_identity_perturbation_never_drops_a_genuine_quote():
     assert report.per_perturbation["identity (control)"].dropped == 0
 
 
-def test_trailing_ellipsis_is_a_false_drop():
-    """Appending an ellipsis to a true quote makes the verifier reject it.
+def test_a_trailing_ellipsis_no_longer_costs_the_evidence():
+    """Regression test for a defect this harness found and priced.
 
-    Documented because it is a real finding, not a hypothetical: an LLM asked to
-    quote concisely does this constantly, and the evidence is then discarded.
+    An LLM asked to quote concisely appends an ellipsis constantly. The strictly
+    literal matcher rejected 100% of such quotes, discarding real evidence. The
+    verifier now trims truncation markers from the candidate quote before matching.
     """
     text = "We have grown from 100 to 4000 subscribers since April 2020."
     labels = [Label("acme.test", "https://acme.test/x", "x", text_hash(text),
                     expected_signals=[Expectation("growth_pressure", ("grown from 100 to 4000",))])]
     corpora = {"acme.test": {"https://acme.test/x": text}}
     report = evaluate_verifier(labels, corpora)
-    assert report.per_perturbation["trailing ellipsis"].dropped == 1
+    assert report.per_perturbation["trailing ellipsis"].dropped == 0
 
 
-def test_verifier_is_case_sensitive():
-    """Capitalising the first letter of a mid-sentence quote loses the evidence."""
+def test_the_verifier_no_longer_drops_a_quote_over_letter_case():
+    """`verify_quote` used to compare case-sensitively, losing 100% of quotes whose
+    first letter a model had capitalised. Matching now folds case; the *stored*
+    quote is snapped back to the source's own characters."""
     text = "Our team has grown from 100 to 4000 subscribers since April 2020."
     labels = [Label("acme.test", "https://acme.test/x", "x", text_hash(text),
                     expected_signals=[Expectation("growth_pressure", ("grown from 100 to 4000",))])]
     corpora = {"acme.test": {"https://acme.test/x": text}}
     report = evaluate_verifier(labels, corpora)
-    assert report.per_perturbation["first letter capitalised"].dropped == 1
+    assert report.per_perturbation["first letter capitalised"].dropped == 0
+
+
+def test_a_paraphrase_is_still_rejected():
+    """Leniency is about transcription, not substance. Reworded text must fail."""
+    from leadscout.research.verify import verify_quote
+
+    text = "We have grown from 100 to 4000 subscribers since April 2020."
+    corpus = {"https://acme.test/x": text}
+    assert not verify_quote("We grew to four thousand subscribers", "https://acme.test/x", corpus).ok
+    assert not verify_quote("We have shrunk from 100 to 4000 subscribers", "https://acme.test/x", corpus).ok
+    assert not verify_quote("We have grown from 100 to 9000 subscribers", "https://acme.test/x", corpus).ok
 
 
 def test_perturbation_that_changes_nothing_scores_na_not_zero():

@@ -21,7 +21,7 @@ from ..kernel import Kernel, load_kernel
 from ..logging import RunLog, get_logger
 from ..models import Artifact, Brief, Company, Score, Signal
 from .docquality import DocQuality, assess_docs
-from .extract import SignalCandidate, extract_signals, verify_signals
+from .extract import SignalCandidate, extract_signals, top_per_type, verify_signals
 from .feeds import detect_product_launches
 from .fetch import STALE_AFTER, FetchResult, crawl_company, normalize_domain, page_paths
 from .github import GitHubProfile
@@ -344,6 +344,9 @@ def _describe_crawl_age(fetched_at: dict) -> tuple[str, str | None]:
 
 
 def _compose_markdown(domain, company_name, kernel, dx, cost, score, doc_quality, github, signals, pages, runlog, fetched_at=None) -> str:
+    # Everything extracted is persisted; a document prints the strongest few of each
+    # type so it stays readable (extract.MAX_SHOWN_PER_TYPE).
+    signals = top_per_type(signals)
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     fetched_at = fetched_at or {}
     crawl_note, stale_warning = _describe_crawl_age(fetched_at)

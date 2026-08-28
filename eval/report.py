@@ -208,6 +208,16 @@ def write_results(
         "careful reading, not an adjudicated gold standard, and nobody has "
         "double-scored them. Treat the numbers as a regression baseline first and an "
         "absolute measure second.\n")
+    add("- **The extractor has since been tuned against these same labels, so these "
+        "numbers are optimistic.** The rules were changed in response to the "
+        "failures this harness reported, and then re-scored on the set that reported "
+        "them. That is fitting to the test set, and there is no held-out split — 26 "
+        "pages is too few to carve one out of. The changes were each written as a "
+        "general rule about English rather than a patch for a specific sentence (a "
+        "signal about the company is not marked by *your*; a role name is not a "
+        "hiring event; funding needs a word that can only mean funding), which is "
+        "the best available defence, but it is not a substitute for fresh data. "
+        "**The first honest test of these numbers is the sixth company labelled.**\n")
     add("- **Three of the five fixtures are support-tooling vendors** (Intercom, "
         "Gorgias, Help Scout). That over-represents self-referential false positives "
         "and under-represents the actual ICP, which is a company *buying* support "
