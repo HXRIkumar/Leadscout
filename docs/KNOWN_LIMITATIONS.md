@@ -26,39 +26,73 @@ deliverable; each has a note on when/how to address it.
    returns []). Both fail closed. Manual `leadscout add <domain>` is the reliable
    path. Not yet run against live HN/YC in this session (offline-safe).
 
-4. **Heuristic extractor precision.** Keyword + word-boundary matching. Good recall,
-   moderate precision — some quotes carry markdown list artifacts (e.g. leading
-   "- "). Corroborating signals (funding/docs/growth) are noisier than Tier-1. LLM
-   extraction (add a Groq key) raises precision. Anti-signal disqualification fires
-   on a single match ≥0.6 confidence; keywords were tightened after a live false
-   positive but remain heuristic — spot-check disqualifications.
+4. **Heuristic extractor precision — now measured, not guessed.** `eval/` scores it
+   against 26 hand-labelled pages: **91.7% precision, 57.9% recall, F1 71.0%**
+   (`eval/RESULTS.md`). The shape is the opposite of what this entry used to claim:
+   precision is high and recall is the weak side, so roughly two in five real signals
+   are still missed. Two caveats that matter more than the numbers:
+   - The rules were tuned against the same 26 pages that measured them, so the
+     figures are optimistic. There is no held-out split; 26 pages is too few to carve
+     one out. The first honest test is the sixth company labelled.
+   - `support_hiring` — the primary ICP trigger — has **zero** true positives
+     anywhere in the corpus, because every cached careers page is a culture page with
+     no job listings. Its recall is unmeasured, not good.
 
-5. **Company name derivation is crude** (`brief._company_name` = domain root
-   capitalized). Real naming (from `<title>`/homepage) is A3 polish.
+   Anti-signal disqualification still fires on a single match ≥0.6 confidence.
+   `ai_native` recall is deliberately capped below what it could be: bare "ai agent"
+   is excluded because it fires on a networking company that merely governs other
+   people's agents, and a false disqualification silently drops a real prospect.
+
+5. ~~**Company name derivation is crude.**~~ **Fixed.** `brief._company_name`
+   resolves `og:site_name` → a `<title>` segment that provably matches the domain →
+   schema.org Organization → domain root. "Helpscout" is now "Help Scout";
+   "Plausible" is "Plausible Analytics". A title segment is believed only when it
+   matches the domain root, so a tagline is never shipped as a company name.
 
 6. **Sentence splitter is regex-based** — occasionally splits awkwardly on lists.
    Fine for evidence quotes (they stay verbatim); cosmetic only.
 
-7. **No incremental re-crawl policy.** `brief` re-uses the on-disk fetch cache; pass
-   `--no-cache` to force fresh. No staleness TTL yet.
+7. **The fetch cache does not expire by default, on purpose.** `--max-age 7d`
+   re-fetches anything older (a live request); `--no-cache` bypasses the cache
+   entirely; `--offline` opens no socket at all. The default keeps a cached page
+   forever and **labels its age**, because a silent TTL would mean an ordinary
+   `brief` run overwrites the cached crawls under `data/companies/` — the only
+   offline fixtures this project has. Every brief states its crawl date in the header
+   and warns loudly past 30 days.
 
-8. **Browser fallback (B7) not written.** JS-only sites yield thin text (trafilatura
-   → tag-strip fallback). Single Playwright fallback is reserved; `playwright` is in
-   the optional `[browser]` extra.
+8. **Browser fallback (B7) is written and has never executed.** `research/browser.py`
+   is wired into `polite_fetch` for thin/JS-only pages behind a default-off
+   `USE_BROWSER_FALLBACK`, dependency-guarded. Chromium is not installed, so this
+   function has never run. JS-only sites still yield thin text (trafilatura →
+   tag-strip fallback).
 
 9. **Persistence on re-brief** clears and rewrites a domain's signals each run (last
    run wins) and appends a new `briefs` row (history kept). Artifacts are add-only.
 
 10. **Demo "deflection rate" is a BM25 retrieval proxy** (share of tested questions
-    with a top score above threshold), NOT measured live-ticket deflection. The brief
-    and Loom script say so explicitly. Real deflection is what the 3-week pilot
+    with a top score above threshold), NOT measured live-ticket deflection. Every
+    surface that shows the number now states the method inline beside it — the CLI
+    panel, the demo README heading, the Loom script's Beat 3, and the public content
+    post. It is called "retrieval coverage" everywhere user-facing; only the
+    `demos.deflection_rate` column keeps the old name, because this project does not
+    rename columns. Real deflection is what the 3-week pilot
     measures. The demo retriever is keyword BM25 (no embeddings) — good, not SOTA;
     swap in a local vector store in A6 hardening if recall matters.
 
-11. **Dev migration shim.** `init_db` adds missing (nullable) columns to existing
-    SQLite tables (`_ensure_sqlite_columns`) so additive model changes don't require a
-    DB wipe. It does NOT handle drops/renames/type changes. Add Alembic before Postgres
-    or any non-additive change.
+11. **Dev migration shim, now with Alembic behind it.** `init_db` still adds missing
+    (nullable) columns to existing SQLite tables (`_ensure_sqlite_columns`) so
+    additive model changes need no DB wipe, and it still cannot handle
+    drops/renames/type changes. Alembic is now wired up forward-only (revision
+    `0001_baseline`, `downgrade()` raises) and `tests/test_migrations.py` fails the
+    build on any `drop_table`/`drop_column`/`alter_column` in a revision. See
+    `migrations/README`.
+
+    **Known defect in long-lived databases:** `demos.brief_id` is `NOT NULL` on disk
+    but nullable in `models.py`, and `demo/scaffold.py` inserts `brief_id=None` when
+    a company has no brief yet — so `leadscout demo` raises IntegrityError there. The
+    ADD-COLUMN shim can add a column but never relax a constraint, which is the gap
+    Alembic was adopted to close. Not auto-fixed: relaxing NOT NULL in SQLite means
+    rebuilding the table, which is a data migration. Fresh databases are unaffected.
 
 12. **A7/A9 deterministic output is a first draft.** With no LLM keys, outreach and
     posts use templates — serviceable but generic; the operator edits before sending
