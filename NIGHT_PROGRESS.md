@@ -251,3 +251,29 @@ Note: a false claim in the README was found while verifying this and corrected. 
 Note: the pass-2 question about labelling a sixth company is unchanged and still the highest-value item after that — it needs a live fetch of a company website, which no rule in HARD RULES explicitly permits, so it was not attempted.
 
 **Hard rules, audited at close of pass 3.** `data/budget.json` still reads `frontier_inr: 3.18821675` dated `2026-07-07`. `.env` never read, printed or committed. Every command run this pass passed `--offline --no-llm` or was pytest/ruff/`python -m eval`; no socket opened. `USE_BROWSER_FALLBACK` untouched, no Chromium. No migration written, no schema change, no column dropped. All 26 `page_text_hash` values re-verified identical at close; the `.html` fixtures are read-only in every new code path. No email, no SMTP, no mail API.
+
+## Task 13 (continued) — Onwards: measure the evidence a reader sees — DONE
+Pass: 3  Time: 07:35
+What changed: The previous entry recommended this and it is now done. `eval/` gained a second evidence metric — **evidence as printed** — that applies the brief's own per-type display cut before checking the quote, so it scores the document rather than the extractor. It immediately read 41.7% against the 83.3% the old metric reported, and the cause was a ranking rule that spent the whole display budget on one page. Fixed, re-measured, and the residual is explained rather than left hanging.
+Files: leadscout/research/extract.py, eval/scoring.py, eval/runner.py, eval/report.py, eval/baseline.json, eval/RESULTS.md, tests/test_extraction_guards.py, tests/test_eval_harness.py, README.md, docs/KNOWN_LIMITATIONS.md
+Verify: 296 passed in 8.9s (291 + 5 new); ruff check leadscout tests migrations eval clean; `python -m eval --check` -> baseline OK
+Commit: 6a3ca91
+
+| Metric | Before | After |
+|---|---|---|
+| Evidence as printed | **41.7%** (newly measured) | **66.7%** |
+| Precision | 92.3% | 92.3% |
+| Recall | 60.0% | 60.0% |
+| Evidence-level accuracy | 83.3% | 83.3% |
+
+**The gap the metric exposed.** `top_per_type` ranked by confidence alone. On plausible.io all eleven `growth_pressure` candidates score exactly 0.5, so the three the brief printed were whichever three were found first — **all three from the homepage, one of them the bare table row "- Paying subscribers"** — while "We added more new paying subscribers than in any other month in our seven-year history" sat on the blog page, extracted, verified, and never shown. A metric that only asks "did the extractor find an acceptable sentence *anywhere* on the page" scores that as a clean win. A prospect reading the brief sees a table fragment.
+
+**The fix is a rule about documents, not about plausible.io.** The display budget is now spread across source pages: every page contributes one quote of a type before any page contributes two, with confidence still deciding which quote a page contributes and which pages make the cut. Three quotes from one page is a worse brief than one from each of three, and it is a worse *argument* — repeated evidence from a single page reads as one observation, not three.
+
+**The two numbers are deliberately separate and the change proves it.** Precision, recall, F1 and evidence-level accuracy did not move by a thousandth, because ranking is presentation and extraction is unchanged. If a future ranking change moves precision, something is wrong with it.
+
+**The residual is stated, not hidden.** 66.7% and not 100% because two cases remain, and both are the cap doing its job: Intercom evidences `ai_native` on five pages and a brief prints three. `eval/RESULTS.md` names this as a ceiling on the metric rather than a failure of the ranker, so nobody later tries to "fix" it by printing everything.
+Note: the pass-3 correction to the README stands but has been rewritten again, because the situation it described changed. It now says the demo prints three quantified sentences from three different pages — *"trusted by thousands of companies that have switched from Google Analytics"*, *"We added more new paying subscribers than in any other month in our seven-year history"*, *"More than 19,000 paying subscribers use Plausible"* — and records that it used to print three homepage quotes including the table row.
+Note: `eval/baseline.json` now carries a `shown_evidence_accuracy` floor, so CI fails if a future ranking change quietly makes the document worse. That is the whole reason to have the number.
+
+**Next, in order.** (1) Label a sixth company — still the only thing that turns 92.3% from a regression baseline into a measurement, and still out of reach: it needs a live fetch of a company website, which no rule in HARD RULES explicitly permits. (2) Score `techstack.detect_widgets` and `feeds.detect_product_launches`, which reach real documents with unmeasured precision; they need a per-company scoring unit because both emit one signal per company rather than per page. (3) `help_center` is the weakest scored type at 50% precision and 33% recall, and its one false positive — a customer testimonial on gorgias.com/blog whose first person belongs to the customer, not to Gorgias — is a genuinely hard case that a keyword window cannot settle.
