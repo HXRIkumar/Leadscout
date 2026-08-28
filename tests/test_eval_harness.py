@@ -134,6 +134,37 @@ def test_right_type_wrong_quote_is_reported_separately():
     assert any(c.kind == "wrong_evidence" for c in report.confusions)
 
 
+def test_evidence_as_printed_catches_what_evidence_accuracy_misses():
+    """A quote can be found and still never reach the reader.
+
+    Six pages each evidence growth_pressure, the label accepts the sentence on each,
+    and the extractor finds all six — so evidence-level accuracy is 100%. The brief
+    prints three per type, so two of the six true positives cite nothing a reader
+    sees. Only the second metric can tell.
+    """
+    pages = {
+        f"https://acme.test/{i}": f"Our team is rapidly growing, page {i} of many."
+        for i in range(5)
+    }
+    labels = [
+        Label("acme.test", url, "x", text_hash(text),
+              expected_signals=[Expectation("growth_pressure", ("rapidly growing",))])
+        for url, text in pages.items()
+    ]
+    report = score_extraction(labels, {"acme.test": pages})
+
+    assert report.evidence_accuracy == 1.0
+    assert report.shown_evidence_correct == 3
+    assert report.shown_evidence_checked == 5
+    assert [c.kind for c in report.confusions] == ["unshown_evidence"] * 2
+
+
+def test_evidence_as_printed_matches_evidence_accuracy_when_nothing_is_cut():
+    labels, corpora = _synthetic()
+    report = score_extraction(labels, corpora)
+    assert report.shown_evidence_accuracy == report.evidence_accuracy == 1.0
+
+
 # -------------------------------------------------------------------- verifier
 
 

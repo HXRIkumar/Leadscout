@@ -44,6 +44,13 @@ deliverable; each has a note on when/how to address it.
      are not, because both emit one signal per company rather than per page, and
      this harness's scoring unit is the (page, signal type) pair.
 
+   A fifth number, **evidence as printed: 66.7%**, describes the document rather
+   than the extractor: of the true positives that cited an acceptable sentence, that
+   share had it survive the strongest-three-per-type cut a reader actually sees. It
+   was 41.7% before the display budget was spread across source pages. The residual
+   is the cap itself, not bad ranking — Intercom evidences `ai_native` on five pages
+   and a brief prints three.
+
    Anti-signal disqualification still fires on a single match ≥0.6 confidence.
    `ai_native` recall is deliberately capped below what it could be: bare "ai agent"
    is excluded because it fires on a networking company that merely governs other

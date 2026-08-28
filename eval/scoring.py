@@ -27,6 +27,7 @@ from leadscout.research.extract import (
     SIGNAL_RULES,
     HeuristicExtractor,
     SignalCandidate,
+    top_per_type,
     verify_signals,
 )
 from leadscout.research.jobs import detect_support_hiring
@@ -88,6 +89,8 @@ class Report:
     overall: Metrics = field(default_factory=Metrics)
     evidence_correct: int = 0
     evidence_checked: int = 0
+    shown_evidence_correct: int = 0
+    shown_evidence_checked: int = 0
     confusions: list[Confusion] = field(default_factory=list)
     predictions: dict[str, list[SignalCandidate]] = field(default_factory=dict)
 
@@ -96,6 +99,20 @@ class Report:
         if not self.evidence_checked:
             return None
         return self.evidence_correct / self.evidence_checked
+
+    @property
+    def shown_evidence_accuracy(self) -> float | None:
+        """Same question, restricted to the quotes the *document* prints.
+
+        `evidence_accuracy` asks whether the extractor found an acceptable sentence
+        anywhere. This asks whether a reader ever sees it. `brief.py` prints only the
+        strongest `MAX_SHOWN_PER_TYPE` candidates of each type, so a good quote that
+        is found and then ranked below three weaker ones is, to a prospect, not
+        found. This is the number that describes the document.
+        """
+        if not self.shown_evidence_checked:
+            return None
+        return self.shown_evidence_correct / self.shown_evidence_checked
 
 
 def run_heuristic(
@@ -150,6 +167,11 @@ def score_extraction(
         candidates = extractor(corpus, (html_corpora or {}).get(domain))
         report.predictions[domain] = candidates
 
+        # What the brief would actually print, decided per company exactly as
+        # `research/brief.py` decides it. Identity, not equality: two candidates can
+        # carry the same quote for different types.
+        shown = {id(c) for c in top_per_type(candidates)}
+
         predicted: dict[str, list[SignalCandidate]] = {}
         for c in candidates:
             predicted.setdefault(c.source_url, []).append(c)
@@ -177,6 +199,19 @@ def score_extraction(
                                 quote=cands[0].evidence_quote if cands else "",
                                 note="right page and right signal type, but the quote "
                                      "cited is not the sentence that evidences it",
+                            ))
+
+                        printed = [c for c in cands if id(c) in shown]
+                        report.shown_evidence_checked += 1
+                        if any(_quote_accepted(c.evidence_quote, accept) for c in printed):
+                            report.shown_evidence_correct += 1
+                        elif ok:
+                            report.confusions.append(Confusion(
+                                "unshown_evidence", stype, url,
+                                quote=next(c.evidence_quote for c in cands
+                                           if _quote_accepted(c.evidence_quote, accept)),
+                                note="found by the extractor and then ranked out of the "
+                                     "document by weaker candidates of the same type",
                             ))
                 elif stype in found:
                     m.fp += 1

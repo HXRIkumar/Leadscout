@@ -379,18 +379,43 @@ def verify_signals(
 def top_per_type(
     signals: list[SignalCandidate], limit: int = MAX_SHOWN_PER_TYPE
 ) -> list[SignalCandidate]:
-    """The highest-confidence `limit` candidates of each type, order preserved.
+    """The strongest `limit` candidates of each type, spread across source pages.
 
     Used where a human reads the output. Everything extracted is still persisted;
     this only decides what a document prints.
+
+    Confidence orders the candidates, and then the budget is spread: every source
+    page contributes one quote of a type before any page contributes two. `eval/`
+    measured what the previous confidence-only rule cost. On plausible.io all eleven
+    growth_pressure candidates score 0.5, so the three the brief printed were simply
+    the first three found — all from the homepage, one of them the table row
+    "- Paying subscribers" — while "We added more new paying subscribers than in any
+    other month in our seven-year history" sat on the blog, extracted and never
+    shown. Three quotes from one page is a worse brief than one quote from each of
+    three, and it is also a worse *argument*: repeated evidence from a single page
+    reads as one observation, not three.
+
+    This is a presentation rule, so it moves `shown_evidence_accuracy` and leaves
+    precision and recall untouched — that separation is the point of having both.
     """
-    kept: list[SignalCandidate] = []
-    count: dict[str, int] = {}
+    by_type: dict[str, list[SignalCandidate]] = {}
     for s in sorted(signals, key=lambda x: x.confidence, reverse=True):
-        if count.get(s.signal_type, 0) >= limit:
-            continue
-        count[s.signal_type] = count.get(s.signal_type, 0) + 1
-        kept.append(s)
+        by_type.setdefault(s.signal_type, []).append(s)
+
+    kept: list[SignalCandidate] = []
+    for candidates in by_type.values():
+        # nth appearance of this source page within this type: 0 for its first
+        # candidate, 1 for its second, and so on
+        seen_per_url: dict[str, int] = {}
+        ranked = []
+        for s in candidates:
+            rank = seen_per_url.get(s.source_url, 0)
+            seen_per_url[s.source_url] = rank + 1
+            ranked.append((rank, s))
+        ranked.sort(key=lambda pair: (pair[0], -pair[1].confidence))
+        kept.extend(s for _, s in ranked[:limit])
+
+    kept.sort(key=lambda x: x.confidence, reverse=True)
     return kept
 
 

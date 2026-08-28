@@ -64,6 +64,9 @@ def write_results(
         ["Evidence-level accuracy", _pct(report.evidence_accuracy),
          f"{report.evidence_correct} of {report.evidence_checked} true positives cited "
          "an accepted sentence"],
+        ["Evidence as printed", _pct(report.shown_evidence_accuracy),
+         f"{report.shown_evidence_correct} of {report.shown_evidence_checked} of those "
+         "survive the per-type display cut a reader sees"],
         ["Verifier false-drop rate", _pct(verifier.realistic_false_drop_rate),
          "genuine claims rejected after realistic quote damage"],
     ], ["Metric", "Value", "Basis"]))
@@ -71,6 +74,12 @@ def write_results(
     add("**Read the precision number first.** It is the one that decides whether a "
         "brief can be sent to a company. Recall costs an opportunity; precision costs "
         "credibility, and this tool writes documents that go to real people.\n")
+    add("**Then read \"evidence as printed\".** The three rows above it describe the "
+        "extractor. That one describes the *document*. A brief prints only the "
+        "strongest few candidates of each signal type, so a good sentence that is "
+        "found and then ranked below weaker ones is, to a prospect, not found at all. "
+        "The gap between the two evidence numbers is the size of that loss, and "
+        "nothing else in this report would have shown it.\n")
 
     # ---------------------------------------------------------------- dataset
     add("## The dataset\n")
@@ -180,12 +189,15 @@ def write_results(
     kinds = Counter(c.kind for c in report.confusions)
     add(f"{kinds.get('false_positive', 0)} false positives, "
         f"{kinds.get('false_negative', 0)} false negatives, "
-        f"{kinds.get('wrong_evidence', 0)} right-type-wrong-quote.\n")
+        f"{kinds.get('wrong_evidence', 0)} right-type-wrong-quote, "
+        f"{kinds.get('unshown_evidence', 0)} found-but-not-printed.\n")
 
     for kind, title in [
         ("false_positive", "False positives — text that reached a brief and should not have"),
         ("false_negative", "False negatives — real evidence the extractor never found"),
         ("wrong_evidence", "Right signal, wrong sentence"),
+        ("unshown_evidence",
+         "Found, then ranked out of the document — a reader never sees these"),
     ]:
         items = [c for c in report.confusions if c.kind == kind]
         if not items:
@@ -243,6 +255,14 @@ def write_results(
         "that the other four companies' careers pages load their listings with "
         "JavaScript this crawler does not execute — which is a coverage limit of the "
         "crawl, not a property of those companies.\n")
+    add("- **The residual gap in \"evidence as printed\" is the display cap, not "
+        "ranking.** Every remaining case is a company with more genuine instances of "
+        "one signal type than a brief prints. Intercom evidences `ai_native` on five "
+        "pages and the brief shows three. That is a deliberate budget — a document "
+        "that lists five near-identical quotes reads worse than one that lists three "
+        "— but it does mean this number cannot reach 100% while any company "
+        "out-evidences the cap, and it should be read as a ceiling rather than a "
+        "failure.\n")
     add("- **Only two of the four offline signal sources are scored.** The keyword "
         "extractor and the job-board detector are; `techstack.detect_widgets` and "
         "`feeds.detect_product_launches` are not. Both emit one signal per *company* "

@@ -47,13 +47,13 @@ enrichment is skipped. Verified by replacing `socket.connect` and
 with 5 pages, 11 verified signals and a 44/100 score, having opened nothing.
 
 Before the extraction fixes below, that same command surfaced three signals and all
-three were false positives. It now finds eleven genuine ones, including the single
-best sentence in the corpus — *"With all this success also comes a growing volume of
-support requests."* The brief prints the strongest three per signal type, and which
-three that is comes out of extraction order rather than any ranking, so that sentence
-is currently found but not shown. Ranking evidence within a type is the next thing
-worth measuring; `eval/` scores whether the right *type* fired on the right page, not
-which quote a reader ends up seeing.
+three were false positives. It now finds eleven genuine ones and prints three
+quantified sentences from three different pages — *"trusted by thousands of companies
+that have switched from Google Analytics"*, *"We added more new paying subscribers
+than in any other month in our seven-year history"*, *"More than 19,000 paying
+subscribers use Plausible"*. Until the display budget was spread across pages it
+printed three quotes from the homepage alone, one of which was the bare table row
+*"- Paying subscribers"*.
 
 > **`data/` is gitignored, so a fresh clone does not have the crawls.** The five
 > cached companies live on the author's machine. Whether to commit ~380KB of scraped
@@ -84,6 +84,7 @@ measured. Full write-up in [`eval/RESULTS.md`](eval/RESULTS.md).
 | Recall | 10.5% | **60.0%** (12 found of 20 present) |
 | F1 | 10.5% | **72.7%** |
 | Evidence-level accuracy | 50% | **83.3%** — did the true positive cite the right sentence |
+| Evidence as printed | not measured | **66.7%** — did a reader actually see that sentence |
 | Verifier false-drop rate | 37.6% | **0.0%** |
 
 The first column is what the harness found the day it was written, and it is the
@@ -124,6 +125,15 @@ were specific, so the fixes could be too.
   job boards out of the raw HTML, the same way widget fingerprints are read, and the
   signal is measured rather than unmeasurable. It scores 1/1, which is a
   demonstration that the signal can be found at all, not a rate.
+
+The last of those is the newest and the least flattering. The first four describe
+the extractor; a brief prints only the strongest few candidates per signal type, so a
+good sentence found and then ranked below weaker ones is, to a prospect, not found.
+Measuring it moved it: spreading the display budget across source pages instead of
+spending it all on whichever page was crawled first took it from 41.7% to 66.7%,
+without touching precision or recall, because ranking is presentation and the two
+metrics are deliberately separate. The residual is the cap itself — Intercom
+evidences `ai_native` on five pages and a brief shows three.
 
 **These numbers are optimistic and the report says so.** The rules were tuned against
 the same 26 pages that measured them, and 26 is too few to hold out a split. The

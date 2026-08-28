@@ -44,6 +44,9 @@ def print_summary(report: Report, verifier: VerifierReport) -> None:
     print(f"\n  evidence-level accuracy: {_fmt(report.evidence_accuracy)} "
           f"({report.evidence_correct}/{report.evidence_checked} true positives cited "
           f"a sentence the label accepts)")
+    print(f"  as printed in the brief:  {_fmt(report.shown_evidence_accuracy)} "
+          f"({report.shown_evidence_correct}/{report.shown_evidence_checked} of those "
+          f"survived the strongest-3-per-type cut a reader actually sees)")
 
     print("\nVerifier — false-drop rate on genuine, verbatim-correct claims")
     for name, r in verifier.per_perturbation.items():
@@ -65,6 +68,7 @@ def current_numbers(report: Report, verifier: VerifierReport) -> dict:
         "overall_recall": o.recall,
         "overall_f1": o.f1,
         "evidence_accuracy": report.evidence_accuracy,
+        "shown_evidence_accuracy": report.shown_evidence_accuracy,
         "verifier_realistic_false_drop_rate": verifier.realistic_false_drop_rate,
         "per_type": {
             t: {"precision": m.precision, "recall": m.recall,
@@ -148,6 +152,8 @@ def main(argv: list[str] | None = None) -> int:
             "overall_precision": round((numbers["overall_precision"] or 0) - 0.05, 4),
             "overall_recall": round((numbers["overall_recall"] or 0) - 0.05, 4),
             "evidence_accuracy": round((numbers["evidence_accuracy"] or 0) - 0.05, 4),
+            "shown_evidence_accuracy": round(
+                (numbers["shown_evidence_accuracy"] or 0) - 0.05, 4),
             "verifier_realistic_false_drop_rate": round(
                 (numbers["verifier_realistic_false_drop_rate"] or 0) + 0.02, 4),
         }

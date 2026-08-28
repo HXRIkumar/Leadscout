@@ -12,9 +12,12 @@ Offline against the cached crawls in `data/companies/`. No network call, no LLM 
 | Overall recall | 60.0% | 12 found of 20 present |
 | Overall F1 | 72.7% |  |
 | Evidence-level accuracy | 83.3% | 10 of 12 true positives cited an accepted sentence |
+| Evidence as printed | 66.7% | 8 of 12 of those survive the per-type display cut a reader sees |
 | Verifier false-drop rate | 0.0% | genuine claims rejected after realistic quote damage |
 
 **Read the precision number first.** It is the one that decides whether a brief can be sent to a company. Recall costs an opportunity; precision costs credibility, and this tool writes documents that go to real people.
+
+**Then read "evidence as printed".** The three rows above it describe the extractor. That one describes the *document*. A brief prints only the strongest few candidates of each signal type, so a good sentence that is found and then ranked below weaker ones is, to a prospect, not found at all. The gap between the two evidence numbers is the size of that loss, and nothing else in this report would have shown it.
 
 ## The dataset
 
@@ -98,7 +101,7 @@ No perturbation in the suite caused a single false drop. `normalize_ws` absorbs 
 
 ## Confusion cases
 
-1 false positives, 8 false negatives, 2 right-type-wrong-quote.
+1 false positives, 8 false negatives, 2 right-type-wrong-quote, 2 found-but-not-printed.
 
 ### False positives — text that reached a brief and should not have
 
@@ -143,6 +146,15 @@ No perturbation in the suite caused a single false drop. `normalize_ws` absorbs 
 - `https://intercom.com/careers`
   > We want to be a defining AI company—one people point to when they tell the story of this era.
 
+### Found, then ranked out of the document — a reader never sees these
+
+**`ai_native`** — 2 case(s)
+
+- `https://intercom.com/pricing`
+  > Get an estimated cost for Intercom’s AI-first customer service platform, based on your team size, expected Fin outcomes, and more.
+- `https://intercom.com/blog/feed`
+  > Fin is an AI-powered Customer Agent with dedicated roles for customer service and sales.
+
 ## Crawl quality (not scored)
 
 Cached pages whose cleaned text is byte-identical. The crawler spends its 8-page-per-company budget fetching the same page more than once, which costs coverage the extractor never gets a chance at:
@@ -163,6 +175,8 @@ Cached pages whose cleaned text is byte-identical. The crawler spends its 8-page
 - **Three of the five fixtures are support-tooling vendors** (Intercom, Gorgias, Help Scout). That over-represents self-referential false positives and under-represents the actual ICP, which is a company *buying* support tooling rather than selling it.
 
 - **`support_hiring` is now measured, but on a single page.** It scores 1/1 because exactly one cached page — `intercom.com/careers` — embeds a job board, and `research/jobs.py` reads the three Customer Support requisitions out of it. One page is a demonstration that the signal can be found at all, not a rate. Read it as *unmeasured with one confirming instance*, and note that the other four companies' careers pages load their listings with JavaScript this crawler does not execute — which is a coverage limit of the crawl, not a property of those companies.
+
+- **The residual gap in "evidence as printed" is the display cap, not ranking.** Every remaining case is a company with more genuine instances of one signal type than a brief prints. Intercom evidences `ai_native` on five pages and the brief shows three. That is a deliberate budget — a document that lists five near-identical quotes reads worse than one that lists three — but it does mean this number cannot reach 100% while any company out-evidences the cap, and it should be read as a ceiling rather than a failure.
 
 - **Only two of the four offline signal sources are scored.** The keyword extractor and the job-board detector are; `techstack.detect_widgets` and `feeds.detect_product_launches` are not. Both emit one signal per *company* rather than per page — the widget detector attributes a vendor to whichever page it saw first — so they need a per-company scoring unit that this per-(page, signal type) harness does not have. Their precision is unmeasured, and `support_widget` is a signal that reaches real documents.
 

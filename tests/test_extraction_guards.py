@@ -188,6 +188,60 @@ def test_top_per_type_keeps_the_highest_confidence_ones():
     assert [c.confidence for c in kept] == [0.5, 0.4]
 
 
+def test_the_display_budget_is_spread_across_source_pages():
+    """One quote from each of three pages beats three from one page.
+
+    `eval/` measured this: on plausible.io every growth_pressure candidate scores the
+    same 0.5, so the brief printed the first three found — all from the homepage, one
+    of them the bare table row "- Paying subscribers" — while the strongest sentences
+    sat on /about and /blog, extracted and never shown.
+    """
+    from leadscout.research.extract import SignalCandidate
+
+    cands = [
+        SignalCandidate("growth_pressure", "home a", "https://acme.test/", 0.5),
+        SignalCandidate("growth_pressure", "home b", "https://acme.test/", 0.5),
+        SignalCandidate("growth_pressure", "home c", "https://acme.test/", 0.5),
+        SignalCandidate("growth_pressure", "about", "https://acme.test/about", 0.5),
+        SignalCandidate("growth_pressure", "blog", "https://acme.test/blog", 0.5),
+    ]
+    shown = top_per_type(cands, limit=3)
+    assert {c.source_url for c in shown} == {
+        "https://acme.test/", "https://acme.test/about", "https://acme.test/blog"
+    }
+
+
+def test_confidence_still_outranks_page_variety_within_a_slot():
+    """Spreading the budget must not promote a weak quote over a strong one.
+
+    Each page gets its first slot before any page gets a second, but *which* quote a
+    page contributes, and which pages make the cut at all, is still confidence."""
+    from leadscout.research.extract import SignalCandidate
+
+    cands = [
+        SignalCandidate("growth_pressure", "weak home", "https://acme.test/", 0.4),
+        SignalCandidate("growth_pressure", "strong home", "https://acme.test/", 0.9),
+        SignalCandidate("growth_pressure", "weak blog", "https://acme.test/blog", 0.3),
+    ]
+    shown = top_per_type(cands, limit=2)
+    assert [c.evidence_quote for c in shown] == ["strong home", "weak blog"]
+
+    # and with only one slot, the strongest quote anywhere wins
+    assert [c.evidence_quote for c in top_per_type(cands, limit=1)] == ["strong home"]
+
+
+def test_spreading_the_budget_does_not_change_what_was_extracted():
+    """It is a presentation rule. Extraction is uncapped and stays uncapped, which is
+    why it moves `shown_evidence_accuracy` in eval/ and leaves precision alone."""
+    pages = {
+        f"https://acme.test/{i}": f"Our team is rapidly growing, page {i} of many."
+        for i in range(6)
+    }
+    found = HeuristicExtractor().extract(pages)
+    assert len(found) == 6
+    assert len(top_per_type(found)) == 3
+
+
 # --------------------------------------------------------------- guard basics
 
 

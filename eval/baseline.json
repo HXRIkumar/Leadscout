@@ -4,6 +4,7 @@
     "evidence_accuracy": 0.7833,
     "overall_precision": 0.8731,
     "overall_recall": 0.55,
+    "shown_evidence_accuracy": 0.6167,
     "verifier_realistic_false_drop_rate": 0.02
   },
   "measured": {
@@ -41,6 +42,7 @@
         "tp": 1
       }
     },
+    "shown_evidence_accuracy": 0.6666666666666666,
     "verifier_realistic_false_drop_rate": 0.0
   }
 }
