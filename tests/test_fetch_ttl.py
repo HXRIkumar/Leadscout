@@ -23,7 +23,7 @@ PAGE = "<html><head><title>Acme</title></head><body>" + ("Acme runs a help cente
 
 @pytest.fixture()
 def cache_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATA_PATH", str(tmp_path))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     get_settings.cache_clear()
     F._robots_cache.clear()
     F._last_fetch_at.clear()

@@ -94,7 +94,7 @@ def test_the_loom_directors_note_warns_before_the_spoken_line(result):
 
 def test_the_public_post_carries_the_method_with_the_number(tmp_path, monkeypatch):
     """A post is permanent and context-free. The number cannot travel alone."""
-    monkeypatch.setenv("DATA_PATH", str(tmp_path))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/c.sqlite")
     monkeypatch.setattr("leadscout.db._engine", None)
     monkeypatch.setattr("leadscout.db._SessionFactory", None)

@@ -266,6 +266,37 @@ def demo(
 
 
 @app.command()
+def report(
+    domain: str = typer.Argument(..., help="Company domain (must have a brief already)"),
+    out: str = typer.Option("", "--out", help="Write somewhere other than data/companies/<domain>/brief.html"),
+) -> None:
+    """report <domain> — standalone HTML brief, the file you actually send.
+
+    Rendered from the stored brief; never crawls. The output is one self-contained
+    file with no scripts, fonts, images or analytics — it loads nothing when opened.
+    """
+    from .report import NoBriefError, build_report
+
+    try:
+        res = build_report(domain, out_path=out or None)
+    except NoBriefError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(code=1) from e
+
+    console.print(Panel(
+        f"[bold]{res.company_name}[/bold] ([cyan]{res.domain}[/cyan])\n\n"
+        f"{res.n_signals} verified claim(s) · {len(res.sources)} source(s) · "
+        f"sources {res.crawl_note}\n\n"
+        f"[bold]{res.html_path}[/bold]\n"
+        "[dim]Self-contained: no scripts, no fonts, no analytics.[/dim]",
+        title="HTML brief written", expand=False,
+    ))
+    if res.crawl_stale:
+        console.print("[yellow]The crawl behind this document is stale. "
+                      "Re-run `leadscout brief --max-age 7d` before sending it.[/yellow]")
+
+
+@app.command()
 def draft(
     domain: str = typer.Argument(..., help="Company domain (must have a brief already)"),
     country: str = typer.Option("", help="Contact country (drives compliance region)"),
