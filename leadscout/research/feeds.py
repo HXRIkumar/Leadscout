@@ -9,7 +9,7 @@ parsing (no new deps); tries a few common feed paths and stops at the first hit.
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 
 from ..logging import get_logger
@@ -66,14 +66,20 @@ def days_ago(date_str: str) -> int | None:
     return (datetime.now(UTC) - dt).days
 
 
-def detect_product_launches(domain: str, *, max_entries: int = 5, use_cache: bool = True) -> list[SignalCandidate]:
+def detect_product_launches(
+    domain: str,
+    *,
+    max_entries: int = 5,
+    use_cache: bool = True,
+    max_age: timedelta | None = None,
+) -> list[SignalCandidate]:
     """Fetch the company's feed and emit dated docs_lagging signals for recent entries."""
     from .extract import verify_signals
     domain = normalize_domain(domain)
     base = canonical_url(domain)
     feed_url, xml_text, entries = "", "", []
     for path in _FEED_PATHS:
-        r = polite_fetch(base + path, use_cache=use_cache)
+        r = polite_fetch(base + path, use_cache=use_cache, max_age=max_age)
         if r.status == 200 and ("<item" in r.html.lower() or "<entry" in r.html.lower()):
             parsed = parse_feed(r.html)
             if parsed:

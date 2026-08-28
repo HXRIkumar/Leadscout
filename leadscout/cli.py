@@ -51,10 +51,23 @@ def brief(
     url: str = typer.Argument(..., help="Company URL or domain, e.g. example.com"),
     no_cache: bool = typer.Option(False, "--no-cache", help="Bypass the fetch cache"),
     no_llm: bool = typer.Option(False, "--no-llm", help="Force deterministic (no LLM) path"),
+    max_age: str = typer.Option(
+        "", "--max-age",
+        help="Re-fetch cached pages older than this (30m, 24h, 7d, 2w). "
+             "Default: keep any cached page and label its age. Refreshing makes "
+             "live requests and overwrites the cached crawl.",
+    ),
 ) -> None:
     """brief <url> — evidence-verified diagnosis + costed pain (Week-1 deliverable)."""
     from .research.brief import build_brief
-    res = build_brief(url, use_cache=not no_cache, use_llm=not no_llm)
+    from .research.fetch import parse_max_age
+
+    try:
+        ttl = parse_max_age(max_age)
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from e
+
+    res = build_brief(url, use_cache=not no_cache, use_llm=not no_llm, max_age=ttl)
     dx, cost = res.diagnosis, res.cost
 
     header = f"[bold]{res.company_name}[/bold]  ([cyan]{res.domain}[/cyan])"
@@ -69,6 +82,15 @@ def brief(
             f"[dim]{cost.method}[/dim]"
         )
     console.print(Panel(f"{header}\n\n{body}", title="Diagnosis", expand=False))
+
+    # The crawl date belongs next to the diagnosis, not buried at the end: a brief
+    # built from a months-old crawl reads exactly like one built this morning.
+    if res.crawl_note:
+        style = "yellow" if res.crawl_stale else "dim"
+        console.print(f"[{style}]Sources {res.crawl_note}[/{style}]")
+        if res.crawl_stale:
+            console.print("[yellow]  Evidence predates the live site. "
+                          "Re-run with --max-age to refresh before sending.[/yellow]")
 
     pos = [s for s in res.signals if not s.is_anti_signal]
     console.print(f"\n[bold]Verified evidence[/bold] ({len(pos)} claim(s), "

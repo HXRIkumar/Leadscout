@@ -11,7 +11,7 @@ import html as html_lib
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 from ..db import init_db, session_scope
@@ -23,7 +23,7 @@ from ..models import Artifact, Brief, Company, Score, Signal
 from .docquality import DocQuality, assess_docs
 from .extract import SignalCandidate, extract_signals, verify_signals
 from .feeds import detect_product_launches
-from .fetch import FetchResult, crawl_company, normalize_domain, page_paths
+from .fetch import STALE_AFTER, FetchResult, crawl_company, normalize_domain, page_paths
 from .github import GitHubProfile
 from .github import enrich as enrich_github
 from .links import research_links
@@ -45,6 +45,8 @@ class BriefResult:
     github: GitHubProfile | None = None
     pages: list[str] = field(default_factory=list)
     runlog: RunLog | None = None
+    crawl_note: str = ""          # e.g. "crawled 2026-07-06 (53 days ago)"
+    crawl_stale: bool = False     # older than fetch.STALE_AFTER
 
 
 # --- company naming -------------------------------------------------------
@@ -162,20 +164,31 @@ def _company_name(domain: str, html_by_url: dict[str, str]) -> str:
     return domain.split(".")[0].capitalize()
 
 
-def build_brief(url: str, *, use_cache: bool = True, use_llm: bool = True, kernel: Kernel | None = None) -> BriefResult:
+def build_brief(
+    url: str,
+    *,
+    use_cache: bool = True,
+    use_llm: bool = True,
+    kernel: Kernel | None = None,
+    max_age: timedelta | None = None,
+) -> BriefResult:
     init_db()
     kernel = kernel or load_kernel()
     domain = normalize_domain(url)
     runlog = RunLog(run=f"brief_{domain}")
 
     # 1) research: polite crawl
-    results: list[FetchResult] = crawl_company(domain, use_cache=use_cache)
+    results: list[FetchResult] = crawl_company(domain, use_cache=use_cache, max_age=max_age)
     runlog.pages_fetched = sum(1 for r in results if not r.from_cache)
     runlog.pages_from_cache = sum(1 for r in results if r.from_cache)
     if not results:
         runlog.error("no pages fetched (site unreachable, blocked, or JS-only)")
 
     corpus: dict[str, str] = {r.url: r.clean_text for r in results if r.clean_text}
+    # when each page was actually retrieved, so the brief can date its own evidence
+    fetched_at: dict[str, datetime | None] = {
+        r.url: r.fetched_at for r in results if r.clean_text
+    }
 
     # 2) extract + verify signals (fail-closed)
     signals = extract_signals(corpus, kernel, runlog, prefer_llm=use_llm)
@@ -190,7 +203,7 @@ def build_brief(url: str, *, use_cache: bool = True, use_llm: bool = True, kerne
             signals.append(w)
 
     # 2c) product-launch detection via RSS/Atom feed (compliant; dated signals)
-    for ls in detect_product_launches(domain, use_cache=use_cache):
+    for ls in detect_product_launches(domain, use_cache=use_cache, max_age=max_age):
         key = (ls.signal_type, ls.evidence_quote)
         if key not in seen:
             seen.add(key)
@@ -214,9 +227,11 @@ def build_brief(url: str, *, use_cache: bool = True, use_llm: bool = True, kerne
     from ..config import get_settings as _gs
     github = enrich_github(domain, company_name) if _gs().github_enrichment else None
 
-    # 6) compose markdown
+    # 6) compose markdown (the crawl age is surfaced to the CLI too, not just the file)
+    crawl_note, stale_warning = _describe_crawl_age(fetched_at)
+    crawl_stale = stale_warning is not None
     md = _compose_markdown(domain, company_name, kernel, dx, cost, score, doc_quality, github,
-                           signals, list(corpus.keys()), runlog)
+                           signals, list(corpus.keys()), runlog, fetched_at)
     from ..config import get_settings
     brief_path = get_settings().data_path / "companies" / domain / "brief.md"
     brief_path.parent.mkdir(parents=True, exist_ok=True)
@@ -230,6 +245,7 @@ def build_brief(url: str, *, use_cache: bool = True, use_llm: bool = True, kerne
         domain=domain, company_name=company_name, brief_path=str(brief_path),
         diagnosis=dx, cost=cost, signals=signals, score=score, doc_quality=doc_quality,
         github=github, pages=list(corpus.keys()), runlog=runlog,
+        crawl_note=crawl_note, crawl_stale=crawl_stale,
     )
 
 
@@ -280,17 +296,62 @@ def _persist(domain, company_name, kernel, dx, cost, score, signals, results, br
         ))
 
 
-def _compose_markdown(domain, company_name, kernel, dx, cost, score, doc_quality, github, signals, pages, runlog) -> str:
+def _describe_crawl_age(fetched_at: dict) -> tuple[str, str | None]:
+    """(inline sentence for the header, warning line or None).
+
+    The crawl date goes in the header, next to the generation date, because those
+    two being months apart is the single most misleading thing a brief can hide:
+    the document looks like today's research and the evidence in it may not be.
+    """
+    stamps = [t for t in fetched_at.values() if t is not None]
+    if not stamps:
+        return "crawl date unknown", None
+
+    oldest, newest = min(stamps), max(stamps)
+    now = datetime.now(UTC)
+    age = now - oldest
+    days = age.days
+
+    if oldest.date() == newest.date():
+        when = f"crawled {oldest.strftime('%Y-%m-%d')}"
+    else:
+        when = (f"crawled {oldest.strftime('%Y-%m-%d')} to "
+                f"{newest.strftime('%Y-%m-%d')}")
+
+    if days == 0:
+        return f"{when} (today)", None
+    ago = f"{days} day{'s' if days != 1 else ''} ago"
+    if age <= STALE_AFTER:
+        return f"{when} ({ago})", None
+
+    old = f"{days} day{'s' if days != 1 else ''} old"
+    return (
+        f"{when} — **{ago}**",
+        f"> ⚠️ **The evidence below is {old}.** Every quote was verified against "
+        f"pages crawled on {oldest.strftime('%Y-%m-%d')}, not against the site as "
+        f"it stands today. Headcount, pricing, job postings and product claims may "
+        f"all have changed since. Re-run with `--max-age {max(1, days // 2)}d` to "
+        f"refresh the crawl before sending this to anyone.",
+    )
+
+
+def _compose_markdown(domain, company_name, kernel, dx, cost, score, doc_quality, github, signals, pages, runlog, fetched_at=None) -> str:
     today = datetime.now(UTC).strftime("%Y-%m-%d")
+    fetched_at = fetched_at or {}
+    crawl_note, stale_warning = _describe_crawl_age(fetched_at)
     positives = [s for s in signals if not s.is_anti_signal]
     anti = [s for s in signals if s.is_anti_signal]
 
     lines: list[str] = []
     lines.append(f"# Brief — {company_name} (`{domain}`)")
     lines.append("")
-    lines.append(f"*Generated {today} · LeadScout v2 · niche: support-deflection · "
+    lines.append(f"*Generated {today} · sources {crawl_note} · LeadScout v2 · "
+                 f"niche: support-deflection · "
                  f"offer: {kernel.offer.headline_number}, {kernel.offer.pilot.price}/{kernel.offer.pilot.weeks}wk*")
     lines.append("")
+    if stale_warning:
+        lines.append(stale_warning)
+        lines.append("")
 
     if dx.disqualified:
         lines.append("## ⛔ Disqualified")
@@ -414,8 +475,13 @@ def _compose_markdown(domain, company_name, kernel, dx, cost, score, doc_quality
 
     lines.append("## Sources fetched")
     lines.append("")
+    lines.append(f"Every quote above was verified against these pages as they were "
+                 f"{crawl_note}, not against the live site.")
+    lines.append("")
     for u in pages:
-        lines.append(f"- <{u}>")
+        stamp = fetched_at.get(u)
+        when = stamp.strftime("%Y-%m-%d") if stamp else "date unknown"
+        lines.append(f"- <{u}> — fetched {when}")
     if not pages:
         lines.append("_No sources fetched._")
     lines.append("")

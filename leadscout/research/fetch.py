@@ -16,6 +16,7 @@ import re
 import time
 import urllib.robotparser
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -42,6 +43,21 @@ _last_fetch_at: dict[str, float] = {}
 _robots_cache: dict[str, urllib.robotparser.RobotFileParser | None] = {}
 
 
+# --- Cache freshness --------------------------------------------------------
+#
+# The disk cache used to be permanent, so a brief built from a crawl taken months
+# ago looked exactly like one taken this morning.
+#
+# The default is to LABEL, not to refresh. `max_age=None` keeps a cached page
+# forever and reports its age, and every brief now prints the crawl date. That is
+# deliberate: a silent default TTL would mean that simply running `brief` on a
+# familiar domain quietly re-fetches live pages and overwrites the cached crawls
+# under data/companies/, which are the only fixtures that let this project run
+# offline at all. Refreshing is an explicit request (`--max-age`), never a
+# side effect of the clock.
+STALE_AFTER = timedelta(days=30)   # older than this is called out in the brief
+
+
 @dataclass
 class FetchResult:
     url: str
@@ -51,10 +67,62 @@ class FetchResult:
     blocked_by_robots: bool = False
     from_cache: bool = False
     error: str | None = None
+    fetched_at: datetime | None = None   # when this page was actually retrieved
 
     @property
     def ok(self) -> bool:
         return self.status == 200 and not self.blocked_by_robots and bool(self.clean_text)
+
+    @property
+    def age(self) -> timedelta | None:
+        if self.fetched_at is None:
+            return None
+        return datetime.now(UTC) - self.fetched_at
+
+    @property
+    def is_stale(self) -> bool:
+        age = self.age
+        return age is not None and age > STALE_AFTER
+
+
+_DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+
+
+def parse_max_age(value: str | None) -> timedelta | None:
+    """Parse a `--max-age` value: `30m`, `24h`, `7d`, `2w`, or bare seconds.
+
+    Returns None for an empty value or the words `never`/`forever`, meaning "keep
+    cached pages regardless of age" — the default. `0` means "always refetch".
+    """
+    if value is None:
+        return None
+    raw = value.strip().lower()
+    if not raw or raw in {"never", "forever", "inf"}:
+        return None
+    unit = _DURATION_UNITS.get(raw[-1])
+    number = raw[:-1] if unit else raw
+    try:
+        amount = float(number)
+    except ValueError as e:
+        raise ValueError(
+            f"invalid --max-age {value!r}: use 30m, 24h, 7d, 2w, bare seconds, or 'never'"
+        ) from e
+    if amount < 0:
+        raise ValueError(f"invalid --max-age {value!r}: must not be negative")
+    return timedelta(seconds=amount * (unit or 1))
+
+
+def cache_fetched_at(url: str) -> datetime | None:
+    """When the cached copy of `url` was written, or None if it is not cached.
+
+    Uses the cleaned-text file's mtime. That is the crawl time for anything this
+    program wrote, and it is the only timestamp available for the fixtures that
+    predate this field.
+    """
+    _, txt_path = page_paths(url)
+    if not txt_path.exists():
+        return None
+    return datetime.fromtimestamp(txt_path.stat().st_mtime, tz=UTC)
 
 
 def normalize_domain(url_or_domain: str) -> str:
@@ -136,8 +204,16 @@ def _raw_get(url: str, timeout: float, user_agent: str) -> httpx.Response:
     return httpx.get(url, headers={"User-Agent": user_agent}, timeout=timeout, follow_redirects=True)
 
 
-def polite_fetch(url: str, *, use_cache: bool = True) -> FetchResult:
-    """Fetch one URL politely. Central choke point for ALL crawling."""
+def polite_fetch(
+    url: str, *, use_cache: bool = True, max_age: timedelta | None = None
+) -> FetchResult:
+    """Fetch one URL politely. Central choke point for ALL crawling.
+
+    `max_age` is the oldest cached copy that may still be served. None (the
+    default) serves any cached copy regardless of age and reports how old it is;
+    the caller is expected to say so rather than pretend the page is current. Pass
+    a timedelta to re-fetch anything older, which is a live network request.
+    """
     s = get_settings()
     domain = normalize_domain(url)
     raw_dir = s.data_path / "companies" / domain / "raw"
@@ -146,12 +222,17 @@ def polite_fetch(url: str, *, use_cache: bool = True) -> FetchResult:
     txt_path = raw_dir / f"{slug}.txt"
 
     if use_cache and raw_path.exists() and txt_path.exists():
-        return FetchResult(
-            url=url, status=200,
-            html=raw_path.read_text(encoding="utf-8", errors="ignore"),
-            clean_text=txt_path.read_text(encoding="utf-8", errors="ignore"),
-            from_cache=True,
-        )
+        cached_at = datetime.fromtimestamp(txt_path.stat().st_mtime, tz=UTC)
+        age = datetime.now(UTC) - cached_at
+        if max_age is None or age <= max_age:
+            return FetchResult(
+                url=url, status=200,
+                html=raw_path.read_text(encoding="utf-8", errors="ignore"),
+                clean_text=txt_path.read_text(encoding="utf-8", errors="ignore"),
+                from_cache=True,
+                fetched_at=cached_at,
+            )
+        log.info("cached %s is %s old (max-age %s); re-fetching", url, age, max_age)
 
     if not robots_allowed(url):
         log.info("robots.txt disallows %s", url)
@@ -186,7 +267,8 @@ def polite_fetch(url: str, *, use_cache: bool = True) -> FetchResult:
     raw_dir.mkdir(parents=True, exist_ok=True)
     raw_path.write_text(html, encoding="utf-8")
     txt_path.write_text(clean, encoding="utf-8")
-    return FetchResult(url=url, status=200, html=html, clean_text=clean)
+    return FetchResult(url=url, status=200, html=html, clean_text=clean,
+                       fetched_at=datetime.now(UTC))
 
 
 def _discover_links(html: str, base_url: str) -> list[str]:
@@ -211,10 +293,18 @@ def _discover_links(html: str, base_url: str) -> list[str]:
     return uniq
 
 
-def crawl_company(domain: str, *, max_pages: int | None = None, use_cache: bool = True) -> list[FetchResult]:
+def crawl_company(
+    domain: str,
+    *,
+    max_pages: int | None = None,
+    use_cache: bool = True,
+    max_age: timedelta | None = None,
+) -> list[FetchResult]:
     """Fetch the candidate page set for a company, politely (SPEC §7.4).
 
     Returns successful FetchResults (blocked/failed pages are logged, not returned).
+    `max_age` is passed through to `polite_fetch`; see its docstring for why the
+    default is to keep and label a stale page rather than silently refresh it.
     """
     s = get_settings()
     domain = normalize_domain(domain)
@@ -225,7 +315,7 @@ def crawl_company(domain: str, *, max_pages: int | None = None, use_cache: bool 
     tried: set[str] = set()
 
     # 1) homepage first (also used for link discovery)
-    home = polite_fetch(base, use_cache=use_cache)
+    home = polite_fetch(base, use_cache=use_cache, max_age=max_age)
     tried.add(base)
     if home.ok:
         results.append(home)
@@ -243,7 +333,7 @@ def crawl_company(domain: str, *, max_pages: int | None = None, use_cache: bool 
         if url in tried or url == base:
             continue
         tried.add(url)
-        r = polite_fetch(url, use_cache=use_cache)
+        r = polite_fetch(url, use_cache=use_cache, max_age=max_age)
         if r.ok:
             results.append(r)
     return results

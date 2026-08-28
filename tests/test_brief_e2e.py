@@ -65,6 +65,18 @@ def test_brief_end_to_end():
     assert "≈ $" in md
     assert "verbatim-verified" in md
 
+    # 4b) the brief dates its own evidence, in the header and per source. A brief
+    #     built from an old crawl must not read like one built this morning.
+    assert "sources crawled" in md
+    assert "(today)" in md, "a fresh crawl should say so in the header"
+    assert "not against the live site" in md
+    assert res.crawl_note and not res.crawl_stale
+    sources_section = md.split("## Sources fetched")[1].split("## ")[0]
+    listed = [x for x in sources_section.splitlines() if x.startswith("- <")]
+    assert listed, "expected the sources to be listed"
+    for line in listed:
+        assert "fetched " in line, f"source line lacks a fetch date: {line}"
+
     # 5) persisted to DB
     with session_scope() as sess:
         assert sess.get(Company, "acme.test") is not None
