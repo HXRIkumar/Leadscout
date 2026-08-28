@@ -66,11 +66,19 @@ def repurpose_brief(domain: str, *, use_llm: bool = True) -> ContentResult:
         f"Support scales with customers. Deflection scales with docs."
     )
 
-    rate_txt = f"~{rate*100:.0f}% of their top questions" if rate is not None else "a big chunk of the repetitive tier"
+    # The post is public and permanent, so the number carries its method with it.
+    # "~40% of their questions" reads as a deflection result unless it says
+    # otherwise in the same breath.
+    rate_txt = (
+        f"~{rate*100:.0f}% of the test questions (retrieval coverage over their "
+        "public docs — a proxy, not a measured deflection rate)"
+        if rate is not None else "a big chunk of the repetitive tier"
+    )
     build = (
         f"Spent an evening building a support-deflection bot trained ONLY on a company's public "
         f"help docs — no access to anything private.\n\n"
-        f"On {rate_txt} it answered straight from their own documentation, with sources.\n\n"
+        f"For {rate_txt} it found a confident answer straight from their own documentation, "
+        f"with sources.\n\n"
         f"A working artifact beats a pitch deck every time. If you run support at a growing SaaS, "
         f"this is buildable in days, not quarters."
     )

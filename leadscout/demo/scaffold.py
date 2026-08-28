@@ -19,7 +19,7 @@ from ..db import init_db, session_scope
 from ..logging import get_logger
 from ..models import Brief, Demo
 from ..research.fetch import crawl_company, normalize_domain
-from .rag import RagResult, build_rag
+from .rag import COVERAGE_CAVEAT, COVERAGE_LABEL, COVERAGE_METHOD, RagResult, build_rag
 
 log = get_logger(__name__)
 
@@ -120,8 +120,17 @@ def _loom_script(domain: str, rag: RagResult, family: str) -> str:
     lines += [
         "",
         "## Beat 3 — the number (1:00-1:20)",
-        f"\"On your top {len(rag.answers)} questions it confidently handles "
-        f"~{rag.deflection_rate*100:.0f}% — that's support load off your team's plate.\"",
+        "",
+        f"> **Say this, not more.** The number below is {COVERAGE_LABEL} — "
+        f"{COVERAGE_METHOD}. It is not a measured deflection rate, and claiming "
+        "one to a prospect is a claim they can hold you to on day one of the "
+        "pilot. The script is written to stay on the right side of that line.",
+        "",
+        f"\"I tested it against {len(rag.answers)} of the questions your docs "
+        f"should already answer. It found a confident answer in your own "
+        f"documentation for ~{rag.deflection_rate*100:.0f}% of them. That's the "
+        "ceiling on what's deflectable from public docs alone — what actually "
+        "gets deflected on live tickets is what the pilot would measure.\"",
         "",
         "## Beat 4 — the ask (1:20-1:30)",
         "\"If useful, I'd run a 3-week pilot to wire this into your real help widget "
@@ -136,9 +145,16 @@ def _readme(domain: str, rag: RagResult) -> str:
         f"# Support-deflection demo — {domain}",
         "",
         f"Trained on **{len(rag.chunks)} passages** from {domain}'s public help/docs.",
-        f"Confident coverage on **{rag.deflection_rate*100:.0f}%** of the "
-        f"{len(rag.answers)} tested questions (BM25 proxy; live-ticket deflection is "
-        "what the pilot measures).",
+        "",
+        f"## {rag.deflection_rate*100:.0f}% {COVERAGE_LABEL} "
+        f"({len(rag.answers)} test questions)",
+        "",
+        f"**How that number is produced:** {COVERAGE_METHOD}.",
+        "",
+        f"**What it is not:** {COVERAGE_CAVEAT}",
+        "",
+        "Live-ticket deflection is the thing a pilot measures. This number is the "
+        "ceiling that public documentation puts on it.",
         "",
         "## Run it (zero setup)",
         "```bash",

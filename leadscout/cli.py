@@ -248,11 +248,14 @@ def demo(
         console.print("[yellow]No public help/docs content found to train on. "
                       "Run `leadscout brief` first, or the site may be JS-only.[/yellow]")
         return
+    from .demo.rag import COVERAGE_CAVEAT, COVERAGE_LABEL, COVERAGE_METHOD
     console.print(Panel(
         f"[bold]{res.domain}[/bold] — {res.template_family}\n\n"
         f"Trained on [bold]{res.n_chunks}[/bold] passages · "
-        f"tested [bold]{res.n_questions}[/bold] questions · "
-        f"confident coverage [bold]{res.deflection_rate*100:.0f}%[/bold] (BM25 proxy)\n\n"
+        f"tested [bold]{res.n_questions}[/bold] questions\n\n"
+        f"[bold]{res.deflection_rate*100:.0f}% {COVERAGE_LABEL}[/bold] "
+        f"— {COVERAGE_METHOD}.\n"
+        f"[yellow]{COVERAGE_CAVEAT}[/yellow]\n\n"
         f"Demo folder: {res.demo_path}\n"
         f"Try it: [dim]python {res.demo_path}/answer.py \"How do I get started?\"[/dim]",
         title="Micro-demo scaffolded", expand=False,

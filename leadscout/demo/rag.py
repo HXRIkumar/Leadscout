@@ -90,12 +90,49 @@ class Answer:
 class RagResult:
     chunks: list[Chunk]
     answers: list[Answer]
-    deflection_rate: float           # proxy: share of questions confidently answerable
+    # NOT a deflection rate. See COVERAGE_METHOD below. The name is retained
+    # because it is also the `demos.deflection_rate` column name and this project
+    # does not rename columns; everything user-facing calls it retrieval coverage.
+    deflection_rate: float
     questions: list[str] = field(default_factory=list)
 
 
 # Confidence threshold on BM25 score above which we call a question "deflectable".
 _DEFLECT_THRESHOLD = 3.0
+
+# --- What the number actually is --------------------------------------------
+#
+# `deflection_rate` is the share of tested questions whose best BM25 retrieval
+# score cleared _DEFLECT_THRESHOLD. That is a statement about whether an answer
+# exists somewhere in the company's public documentation. It is NOT a measured
+# deflection rate: no ticket was deflected, no customer saw an answer, and nobody
+# checked whether the retrieved passage actually answers the question.
+#
+# The distinction matters because this number goes into documents and Loom scripts
+# aimed at prospects, where "we deflect 60% of your tickets" is a claim someone can
+# hold you to and "60% of your test questions have an answer in your docs" is not
+# the same claim. These three strings are the single source of that wording; every
+# surface that shows the number uses one of them, inline and adjacent to the digit.
+COVERAGE_LABEL = "retrieval coverage"
+
+COVERAGE_METHOD = (
+    f"share of the tested questions whose top BM25 score cleared {_DEFLECT_THRESHOLD}"
+)
+
+COVERAGE_CAVEAT = (
+    "This is a retrieval-coverage proxy computed offline from public docs — "
+    "it measures whether an answer exists in the documentation, not whether a "
+    "customer would have accepted it. No real ticket has been deflected."
+)
+
+
+def describe_coverage(rate: float, n_questions: int) -> str:
+    """One inline sentence stating the number and how it was produced."""
+    return (
+        f"{rate * 100:.0f}% {COVERAGE_LABEL} on {n_questions} test question"
+        f"{'s' if n_questions != 1 else ''} "
+        f"({COVERAGE_METHOD}) — a proxy, not a measured deflection rate"
+    )
 
 _GENERIC_QUESTIONS = [
     "How do I get started?",
