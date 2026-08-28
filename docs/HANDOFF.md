@@ -100,8 +100,9 @@ start Week 2 (the demo generator).
 - **Sentence splitting** should strip leading list markers ("- ") for cleaner quotes.
 - **A6 will want an embeddings/vector store**; keep it local (sqlite-vec or a flat
   numpy store) to honor the $0-baseline principle.
-- **Discovery could enrich candidates with a careers-page probe** (careers.py exists)
-  to pre-qualify support-hiring before a full brief.
+- **Discovery could enrich candidates with a careers-page probe** to pre-qualify
+  support-hiring before a full brief. The old `careers.py` was imported nowhere and
+  has been deleted; this would start from `sources/base.Source`.
 
 ## Suggested commit messages (repo is not yet a git repo)
 

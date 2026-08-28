@@ -36,7 +36,8 @@ Target (SPEC §5.4): ≥5 discovery calls, ≥1 signed pilot by week 8.
 - **A6 hardening**: swap BM25 for a local vector store if recall matters; wire the demo
   into a real widget for the pilot; better question derivation.
 - **A2**: live-test HN/YC adapters (they're best-effort/fail-closed); the YC Algolia
-  key scrape may need a tweak. Add a careers-page pre-qualifier (careers.py exists).
+  key scrape may need a tweak. A careers-page pre-qualifier would need writing from
+  scratch — the old `careers.py` was dead code and has been deleted.
 - **B7 browser fallback**: single Playwright function for JS-only sites (`[browser]`
   extra is declared). Only if blocked sites materially matter.
 - **A3 polish**: real company naming from `<title>`/OG; strip list-marker artifacts
