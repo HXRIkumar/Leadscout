@@ -30,6 +30,7 @@ from leadscout.research.extract import (
     top_per_type,
     verify_signals,
 )
+from leadscout.research.feeds import launches_from_feed
 from leadscout.research.jobs import detect_support_hiring
 from leadscout.research.verify import normalize_ws
 
@@ -120,30 +121,47 @@ def run_heuristic(
 ) -> list[SignalCandidate]:
     """The production offline path: extract, then fail-closed verify.
 
-    Two sources, matching `research/brief.py`:
+    Three sources, matching `research/brief.py`:
 
     * the keyword extractor over the cleaned text, verified against that text;
-    * `jobs.detect_support_hiring` over the raw HTML, verified against the HTML.
+    * `jobs.detect_support_hiring` over the raw HTML, verified against the HTML;
+    * `feeds.launches_from_feed` over any cached page that parses as an RSS/Atom
+      feed, verified against that feed document.
 
-    The second is here because the first cannot see it. A careers page's open
-    requisitions live in an embedded job-board payload inside a script tag, which
-    the text cleaner strips, and `support_hiring` is the primary ICP trigger. A
-    harness that scored only the text would keep reporting that signal as having no
-    instances to find, when the crawl held three of them all along.
+    The last two are here because the first cannot see them. A careers page's open
+    requisitions and a feed's entries both live in markup the text cleaner strips,
+    and both reach real briefs. A harness that scored only the text kept reporting
+    `support_hiring` as having no instances to find, when the crawl held three of
+    them, and never looked at `docs_lagging` at all, while three marketing blog posts
+    were being printed as evidence that a prospect ships faster than it documents.
 
-    The widget and feed detectors are *not* scored here. Both emit one signal per
-    company rather than per page — `detect_widgets` attributes a vendor to whichever
-    page it saw first — so they need a per-company scoring unit rather than this
-    per-(page, signal_type) one. That is a real gap, recorded in eval/RESULTS.md.
+    Feed scoring passes `recent_days=None`. Production still applies the 180-day
+    window; a labelled dataset whose expected signals expire as the fixtures age
+    would make the CI baseline drift with the calendar rather than with the code.
+
+    `techstack.detect_widgets` is still *not* scored: it emits one signal per company
+    rather than per page, attributed to whichever page it saw first, so it needs a
+    per-company scoring unit rather than this per-(page, signal_type) one. That is a
+    real gap, recorded in eval/RESULTS.md.
     """
-    text_signals = verify_signals(HeuristicExtractor().extract(corpus), corpus)
+    signals = verify_signals(HeuristicExtractor().extract(corpus), corpus)
     if not html_corpus:
-        return text_signals
-    hiring = verify_signals(detect_support_hiring(html_corpus), html_corpus)
-    seen = {(s.signal_type, s.evidence_quote) for s in text_signals}
-    return text_signals + [
-        s for s in hiring if (s.signal_type, s.evidence_quote) not in seen
-    ]
+        return signals
+
+    seen = {(s.signal_type, s.evidence_quote) for s in signals}
+
+    structured: list[SignalCandidate] = list(
+        verify_signals(detect_support_hiring(html_corpus), html_corpus)
+    )
+    for url, html in html_corpus.items():
+        structured.extend(launches_from_feed(url, html, recent_days=None))
+
+    for s in structured:
+        key = (s.signal_type, s.evidence_quote)
+        if key not in seen:
+            seen.add(key)
+            signals.append(s)
+    return signals
 
 
 def _quote_accepted(quote: str, accept: tuple[str, ...]) -> bool:

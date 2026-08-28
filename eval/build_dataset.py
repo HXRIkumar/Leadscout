@@ -260,15 +260,32 @@ LABELS: list[tuple] = [
     ),
     (
         "intercom.com", "https://intercom.com/blog/feed", "intercom.com/raw/blog_feed.txt",
-        [("help_center", [
-            "we have extensive public documentation of our product on our website, in our help center",
-        ])],
+        [
+            ("help_center", [
+                "we have extensive public documentation of our product on our website, "
+                "in our help center",
+            ]),
+            ("docs_lagging", [
+                "Announcing Evals and Releases: Evaluate Fin before, during, and after "
+                "you go live",
+            ]),
+        ],
         [("ai_native", ["Fin is an AI-powered Customer Agent"])],
         "The one genuine help_center sentence in the whole set, and it is buried in "
         "an RSS dump. Notable miss: this feed also contains \"Salesforce signs "
         "definitive agreement to acquire Fin\" — an acquisition, which no signal "
         "type in SIGNAL_RULES can represent, though it matters more to a brief than "
-        "most signals that do.",
+        "most signals that do. "
+        "docs_lagging is present exactly ONCE across the ten entries: only "
+        "\"Announcing Evals and Releases\" is a shipping event. The other nine are a "
+        "listicle (\"The 9 best tools for your early-stage startup tech stack in "
+        "2026\"), essays (\"Doing the right thing when things go wrong\", \"Playing a "
+        "different game\"), four how-to posts, and the acquisition. Three of those "
+        "used to reach a real brief as verified evidence that Intercom ships faster "
+        "than it documents, which is a claim none of them supports. \"Extending Fin "
+        "as the most open Agent platform\" is a genuine product post and is NOT "
+        "accepted — it announces nothing in words, and buying it would mean matching "
+        "on topic rather than on announcement.",
     ),
     # ----------------------------------------------------------------- helpscout.com
     (
