@@ -57,6 +57,11 @@ def brief(
              "Default: keep any cached page and label its age. Refreshing makes "
              "live requests and overwrites the cached crawl.",
     ),
+    offline: bool = typer.Option(
+        False, "--offline",
+        help="Open no sockets at all. Uncached pages are misses; GitHub enrichment "
+             "is skipped. Runs the whole pipeline against the cached crawls.",
+    ),
 ) -> None:
     """brief <url> — evidence-verified diagnosis + costed pain (Week-1 deliverable)."""
     from .research.brief import build_brief
@@ -67,7 +72,12 @@ def brief(
     except ValueError as e:
         raise typer.BadParameter(str(e)) from e
 
-    res = build_brief(url, use_cache=not no_cache, use_llm=not no_llm, max_age=ttl)
+    if offline and no_cache:
+        raise typer.BadParameter("--offline and --no-cache contradict each other: "
+                                 "offline can only read the cache.")
+
+    res = build_brief(url, use_cache=not no_cache, use_llm=not no_llm, max_age=ttl,
+                      offline=offline)
     dx, cost = res.diagnosis, res.cost
 
     header = f"[bold]{res.company_name}[/bold]  ([cyan]{res.domain}[/cyan])"
@@ -240,10 +250,13 @@ def demo(
     domain: str = typer.Argument(..., help="Company domain to build a support-deflection demo for"),
     no_cache: bool = typer.Option(False, "--no-cache", help="Bypass the fetch cache"),
     no_llm: bool = typer.Option(False, "--no-llm", help="Force extractive answers (no LLM)"),
+    offline: bool = typer.Option(
+        False, "--offline", help="Open no sockets; build only from cached pages."
+    ),
 ) -> None:
     """demo <domain> — scaffold a tailored, runnable support-deflection micro-demo (A6)."""
     from .demo import scaffold_demo
-    res = scaffold_demo(domain, use_cache=not no_cache, use_llm=not no_llm)
+    res = scaffold_demo(domain, use_cache=not no_cache, use_llm=not no_llm, offline=offline)
     if res.n_chunks == 0:
         console.print("[yellow]No public help/docs content found to train on. "
                       "Run `leadscout brief` first, or the site may be JS-only.[/yellow]")

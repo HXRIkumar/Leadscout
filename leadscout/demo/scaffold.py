@@ -37,8 +37,8 @@ class DemoResult:
     rag: RagResult
 
 
-def _knowledge_corpus(domain: str, use_cache: bool) -> dict[str, str]:
-    results = crawl_company(domain, use_cache=use_cache)
+def _knowledge_corpus(domain: str, use_cache: bool, offline: bool = False) -> dict[str, str]:
+    results = crawl_company(domain, use_cache=use_cache, offline=offline)
     kb = {r.url: r.clean_text for r in results if any(k in r.url.lower() for k in _KB_PATHS) and r.clean_text}
     if not kb:  # fall back to all fetched pages if no obvious help/docs surface
         kb = {r.url: r.clean_text for r in results if r.clean_text}
@@ -53,10 +53,11 @@ def scaffold_demo(
     questions: list[str] | None = None,
     use_cache: bool = True,
     use_llm: bool = True,
+    offline: bool = False,
 ) -> DemoResult:
     init_db()
     domain = normalize_domain(domain)
-    corpus = corpus if corpus is not None else _knowledge_corpus(domain, use_cache)
+    corpus = corpus if corpus is not None else _knowledge_corpus(domain, use_cache, offline)
     rag = build_rag(corpus, questions=questions, use_llm=use_llm)
 
     demo_dir = get_settings().data_path / "companies" / domain / "demo"

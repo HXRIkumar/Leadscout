@@ -205,7 +205,11 @@ def _raw_get(url: str, timeout: float, user_agent: str) -> httpx.Response:
 
 
 def polite_fetch(
-    url: str, *, use_cache: bool = True, max_age: timedelta | None = None
+    url: str,
+    *,
+    use_cache: bool = True,
+    max_age: timedelta | None = None,
+    offline: bool = False,
 ) -> FetchResult:
     """Fetch one URL politely. Central choke point for ALL crawling.
 
@@ -213,6 +217,12 @@ def polite_fetch(
     default) serves any cached copy regardless of age and reports how old it is;
     the caller is expected to say so rather than pretend the page is current. Pass
     a timedelta to re-fetch anything older, which is a live network request.
+
+    `offline=True` is a hard guarantee, not a preference: a page that is not in the
+    cache is reported as a miss and no socket is opened — not for the page, not for
+    robots.txt. It is what makes the quickstart in the README true, and it is the
+    only way to run this pipeline against the cached crawls without also hitting
+    ten live URLs for the candidate paths that were never cached.
     """
     s = get_settings()
     domain = normalize_domain(url)
@@ -224,7 +234,9 @@ def polite_fetch(
     if use_cache and raw_path.exists() and txt_path.exists():
         cached_at = datetime.fromtimestamp(txt_path.stat().st_mtime, tz=UTC)
         age = datetime.now(UTC) - cached_at
-        if max_age is None or age <= max_age:
+        if max_age is None or age <= max_age or offline:
+            if offline and max_age is not None and age > max_age:
+                log.info("cached %s is stale but offline=True; serving it anyway", url)
             return FetchResult(
                 url=url, status=200,
                 html=raw_path.read_text(encoding="utf-8", errors="ignore"),
@@ -233,6 +245,11 @@ def polite_fetch(
                 fetched_at=cached_at,
             )
         log.info("cached %s is %s old (max-age %s); re-fetching", url, age, max_age)
+
+    if offline:
+        log.info("offline: %s is not cached, reporting a miss", url)
+        return FetchResult(url=url, status=0, html="", clean_text="",
+                           error="not cached (offline)")
 
     if not robots_allowed(url):
         log.info("robots.txt disallows %s", url)
@@ -299,6 +316,7 @@ def crawl_company(
     max_pages: int | None = None,
     use_cache: bool = True,
     max_age: timedelta | None = None,
+    offline: bool = False,
 ) -> list[FetchResult]:
     """Fetch the candidate page set for a company, politely (SPEC §7.4).
 
@@ -315,7 +333,7 @@ def crawl_company(
     tried: set[str] = set()
 
     # 1) homepage first (also used for link discovery)
-    home = polite_fetch(base, use_cache=use_cache, max_age=max_age)
+    home = polite_fetch(base, use_cache=use_cache, max_age=max_age, offline=offline)
     tried.add(base)
     if home.ok:
         results.append(home)
@@ -333,7 +351,7 @@ def crawl_company(
         if url in tried or url == base:
             continue
         tried.add(url)
-        r = polite_fetch(url, use_cache=use_cache, max_age=max_age)
+        r = polite_fetch(url, use_cache=use_cache, max_age=max_age, offline=offline)
         if r.ok:
             results.append(r)
     return results

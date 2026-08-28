@@ -72,6 +72,7 @@ def detect_product_launches(
     max_entries: int = 5,
     use_cache: bool = True,
     max_age: timedelta | None = None,
+    offline: bool = False,
 ) -> list[SignalCandidate]:
     """Fetch the company's feed and emit dated docs_lagging signals for recent entries."""
     from .extract import verify_signals
@@ -79,7 +80,7 @@ def detect_product_launches(
     base = canonical_url(domain)
     feed_url, xml_text, entries = "", "", []
     for path in _FEED_PATHS:
-        r = polite_fetch(base + path, use_cache=use_cache, max_age=max_age)
+        r = polite_fetch(base + path, use_cache=use_cache, max_age=max_age, offline=offline)
         if r.status == 200 and ("<item" in r.html.lower() or "<entry" in r.html.lower()):
             parsed = parse_feed(r.html)
             if parsed:

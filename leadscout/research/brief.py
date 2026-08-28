@@ -171,6 +171,7 @@ def build_brief(
     use_llm: bool = True,
     kernel: Kernel | None = None,
     max_age: timedelta | None = None,
+    offline: bool = False,
 ) -> BriefResult:
     init_db()
     kernel = kernel or load_kernel()
@@ -178,7 +179,9 @@ def build_brief(
     runlog = RunLog(run=f"brief_{domain}")
 
     # 1) research: polite crawl
-    results: list[FetchResult] = crawl_company(domain, use_cache=use_cache, max_age=max_age)
+    results: list[FetchResult] = crawl_company(
+        domain, use_cache=use_cache, max_age=max_age, offline=offline
+    )
     runlog.pages_fetched = sum(1 for r in results if not r.from_cache)
     runlog.pages_from_cache = sum(1 for r in results if r.from_cache)
     if not results:
@@ -203,7 +206,8 @@ def build_brief(
             signals.append(w)
 
     # 2c) product-launch detection via RSS/Atom feed (compliant; dated signals)
-    for ls in detect_product_launches(domain, use_cache=use_cache, max_age=max_age):
+    for ls in detect_product_launches(domain, use_cache=use_cache, max_age=max_age,
+                                      offline=offline):
         key = (ls.signal_type, ls.evidence_quote)
         if key not in seen:
             seen.add(key)
@@ -225,7 +229,11 @@ def build_brief(
 
     # 5c) GitHub engineering-context enrichment (compliant official API; facts-only)
     from ..config import get_settings as _gs
-    github = enrich_github(domain, company_name) if _gs().github_enrichment else None
+    # GitHub enrichment is a live api.github.com call, so offline means skip it.
+    github = (
+        enrich_github(domain, company_name)
+        if (_gs().github_enrichment and not offline) else None
+    )
 
     # 6) compose markdown (the crawl age is surfaced to the CLI too, not just the file)
     crawl_note, stale_warning = _describe_crawl_age(fetched_at)

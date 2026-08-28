@@ -196,3 +196,87 @@ def test_undated_pages_do_not_crash_the_brief():
     note, warning = _describe_crawl_age({"a": None})
     assert note == "crawl date unknown"
     assert warning is None
+
+
+# ------------------------------------------------------------- offline mode
+
+
+@respx.mock
+def test_offline_serves_a_cached_page(cache_dir):
+    url = "https://acme.test/help"
+    _write_cache(url, age=timedelta(days=400))
+    route = respx.get(url).mock(return_value=Response(200, text=PAGE))
+
+    r = F.polite_fetch(url, offline=True)
+
+    assert r.ok and r.from_cache
+    assert route.call_count == 0
+
+
+@respx.mock
+def test_offline_reports_a_miss_instead_of_fetching(cache_dir):
+    """The guarantee: an uncached page opens no socket, not even for robots.txt."""
+    catch_all = respx.route().mock(
+        side_effect=AssertionError("offline mode made a request")
+    )
+
+    r = F.polite_fetch("https://acme.test/never-cached", offline=True)
+
+    assert not r.ok
+    assert r.error == "not cached (offline)"
+    assert catch_all.call_count == 0
+
+
+@respx.mock
+def test_offline_beats_max_age_rather_than_refetching(cache_dir):
+    """`--offline --max-age 1d` must not become a live fetch by the back door.
+
+    Offline is a hard guarantee; max-age is a preference. When they disagree, the
+    guarantee wins and the stale page is served with its age reported.
+    """
+    url = "https://acme.test/help"
+    _write_cache(url, age=timedelta(days=90))
+    route = respx.get(url).mock(return_value=Response(200, text=PAGE))
+
+    r = F.polite_fetch(url, max_age=timedelta(days=1), offline=True)
+
+    assert r.from_cache
+    assert r.is_stale
+    assert route.call_count == 0
+
+
+@respx.mock
+def test_crawl_company_offline_opens_no_sockets_at_all(cache_dir):
+    _write_cache("https://acme.test", age=timedelta(days=10))
+    _write_cache("https://acme.test/help", age=timedelta(days=10))
+    catch_all = respx.route().mock(
+        side_effect=AssertionError("offline crawl made a request")
+    )
+
+    results = F.crawl_company("acme.test", offline=True)
+
+    assert catch_all.call_count == 0
+    assert {r.url for r in results} == {"https://acme.test", "https://acme.test/help"}
+    assert all(r.from_cache for r in results)
+
+
+@respx.mock
+def test_build_brief_offline_skips_github_enrichment(cache_dir, monkeypatch):
+    """GitHub enrichment is a live api.github.com call, so offline must skip it."""
+    monkeypatch.setenv("GITHUB_ENRICHMENT", "true")
+    from leadscout.config import get_settings
+
+    get_settings.cache_clear()
+
+    _write_cache("https://acme.test", age=timedelta(days=2))
+    catch_all = respx.route().mock(
+        side_effect=AssertionError("offline brief made a request")
+    )
+
+    from leadscout.research.brief import build_brief
+
+    res = build_brief("acme.test", use_llm=False, offline=True)
+
+    assert catch_all.call_count == 0
+    assert res.github is None
+    get_settings.cache_clear()
