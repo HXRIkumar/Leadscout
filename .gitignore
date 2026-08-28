@@ -25,3 +25,6 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# Alembic scratch
+migrations/versions/__pycache__/

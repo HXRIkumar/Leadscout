@@ -40,7 +40,7 @@ Two facts that qualify every row below:
 | Module | Status | Trigger |
 |---|---|---|
 | B1 Dashboard (web UI) | ⛔ | After First Client / pipeline >15 |
-| B2 Proposal Generator | 🌱 `proposals` table + a template file | After First Client |
+| B2 Proposal Generator | 🌱 a template file | After First Client. The `proposals` table was dropped from `models.py` — it was empty and unreferenced. Alembic makes re-adding it one additive revision. |
 | B3 Case Study Engine | ⛔ | After First Client |
 | B4 Discovery-Call Assistant | 🌱 `call_notes.md` template + interactions table | After First Client |
 | B5 Lead Scoring | ✅ | Activated early: `opportunity_score` + `leadscout rank` — explainable, deterministic, cited, persisted per brief. C5 reweighting from outcomes is deferred. |
@@ -55,18 +55,26 @@ Two facts that qualify every row below:
 The four Category C mining modules were deleted. Each was a single function raising
 `NotImplementedError`, and none of them can be written before there are real outcomes
 to mine. Keeping them made the repo claim five intelligence capabilities it did not
-have; the substrate they will read is what actually matters, and that is built.
+have.
+
+The same test was then applied to the tables. `contacts`, `interactions` and
+`patterns` are real substrate — commands write them today. `engagements`, `outcomes`
+and `proposals` were not: grep found no reader and no writer for any of the three, so
+they were empty schema claiming to be an architecture, and they were dropped from
+`models.py` too. Existing databases keep them as unmapped orphans; nothing drops a
+table. Alembic (task 5) means each comes back as one additive revision at the trigger
+that earns it, which is what "reserved seam" was supposed to buy in the first place.
 
 | Module | Status | Trigger | Substrate that exists today |
 |---|---|---|---|
-| C1 Win/Loss | ❌ removed | ≥5-10 closed outcomes | `outcomes` table |
-| C2 Pricing model | ❌ removed | After 10 clients | `outcomes` + C1 |
+| C1 Win/Loss | ❌ removed | ≥5-10 closed outcomes | none — needs an `outcomes` table, which was also dropped as unwritten |
+| C2 Pricing model | ❌ removed | After 10 clients | none — needs `outcomes` + C1 |
 | C3 Pattern Discovery | ❌ removed | After 10 clients | `patterns` table + `data/pattern_library/` (8 patterns, stable IDs) |
 | C4 Relationship Intelligence | ❌ removed | After 10 / 50 | `contacts` + `interactions` (`warmth`, `source`, intro edges) |
 | C5 Learned Scoring | ⛔ | After 50 clients | B5 formula + persisted `Score` rows |
 | C6 Portfolio Generator | ⛔ | ≥3 case studies | — |
 | C7 Knowledge Graph | ⛔ | After 50 / Product | stable pattern IDs make the library graph-liftable |
-| C8 Outcome Benchmarks | ⛔ | Product Phase | `outcomes` table |
+| C8 Outcome Benchmarks | ⛔ | Product Phase | none — needs an `outcomes` table |
 
 ## Never Build (§3.5)
 

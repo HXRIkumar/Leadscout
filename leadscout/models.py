@@ -2,13 +2,18 @@
 
 Retained V1 tables (companies, artifacts, signals, scores, leads, outreach,
 opt_outs, llm_cache) + V2 extensions (briefs, demos, contacts, interactions,
-engagements, outcomes, patterns) + reserved-seam tables created empty from day 1
-(scores/B5, proposals/B2, outcomes) so Category B/C modules are architecturally
-present at near-zero cost (§4.4).
+patterns).
+
+Every table here is written by some command. The `engagements`, `outcomes` and
+`proposals` seams were removed: they were created empty from day 1 "at near-zero
+cost", but grep found no reader and no writer for any of them, so the cost they
+were actually paying was a schema that overstated what the tool does. Alembic is
+now wired up, which makes adding a table back a single additive revision at the
+trigger that earns it (`docs/ROADMAP_PROGRESS.md`).
 
 Design rules:
 - `companies.domain` is the canonical join key across the V1 spine.
-- Reserved tables carry a docstring naming their trigger; nothing reads them yet.
+- New tables land as an Alembic revision, not as a speculative seam.
 """
 
 from __future__ import annotations
@@ -224,38 +229,6 @@ class Interaction(Base):
     contact: Mapped[Contact | None] = relationship(back_populates="interactions")
 
 
-class Engagement(Base):
-    """Won work. RESERVED (Phase 2); schema present so outcomes can attach."""
-
-    __tablename__ = "engagements"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"), index=True)
-    scope: Mapped[str | None] = mapped_column(Text, nullable=True)
-    price: Mapped[float | None] = mapped_column(Float, nullable=True)
-    started: Mapped[date | None] = mapped_column(Date, nullable=True)
-    ended: Mapped[date | None] = mapped_column(Date, nullable=True)
-
-    outcome: Mapped[Outcome] = relationship(back_populates="engagement", uselist=False)
-
-
-class Outcome(Base):
-    """RESERVED substrate (§4.4) — the moat's foundation. Written from day 1 once
-    engagements exist. Mined by C1 (win/loss), C2 (pricing), C3 (patterns).
-    """
-
-    __tablename__ = "outcomes"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    engagement_id: Mapped[int] = mapped_column(ForeignKey("engagements.id"), index=True)
-    won: Mapped[bool] = mapped_column(Boolean, default=False)
-    result_metric: Mapped[str | None] = mapped_column(String, nullable=True)
-    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    deal_size: Mapped[float | None] = mapped_column(Float, nullable=True)
-
-    engagement: Mapped[Engagement] = relationship(back_populates="outcome")
-
-
 class Pattern(Base):
     """A11 pattern-library index. Stable string IDs so C7 can lift markdown into a
     graph without rework (§4.4). Backed by tagged markdown in data/pattern_library/.
@@ -269,21 +242,3 @@ class Pattern(Base):
     evidence_signature: Mapped[str | None] = mapped_column(Text, nullable=True)
     demo_family: Mapped[str | None] = mapped_column(String, nullable=True)
     times_seen: Mapped[int] = mapped_column(Integer, default=0)
-
-
-class Proposal(Base):
-    """RESERVED (B2 — Proposal Generator). Trigger: After First Client.
-
-    Empty-but-created table (§4.4). Turns diagnosis into scoped, priced proposals.
-    """
-
-    __tablename__ = "proposals"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    lead_id: Mapped[int | None] = mapped_column(ForeignKey("leads.id"), nullable=True, index=True)
-    brief_id: Mapped[int | None] = mapped_column(ForeignKey("briefs.id"), nullable=True, index=True)
-    scope: Mapped[str | None] = mapped_column(Text, nullable=True)
-    price: Mapped[float | None] = mapped_column(Float, nullable=True)
-    framing: Mapped[str | None] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String, default="draft")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
