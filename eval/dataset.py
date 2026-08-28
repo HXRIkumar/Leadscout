@@ -18,12 +18,19 @@ Record schema
 
 Labelling rule, applied mechanically to every page
 --------------------------------------------------
-A signal is *expected* on a page if and only if the page contains at least one
-sentence that **explicitly states the fact, about this company**, and that a careful
-analyst would paste into a brief as evidence. Product marketing describing a feature
-the company *sells* does not count (Intercom's pricing page lists "Public help
-center" as a feature; that is not evidence Intercom runs one). Nor does generic
-advice content, nor a fact about someone else's company quoted in a blog post.
+A signal is *expected* on a page if and only if the page **explicitly states the
+fact, about this company**, in a form a careful analyst would paste into a brief as
+evidence. Product marketing describing a feature the company *sells* does not count
+(Intercom's pricing page lists "Public help center" as a feature; that is not
+evidence Intercom runs one). Nor does generic advice content, nor a fact about
+someone else's company quoted in a blog post.
+
+"The page" is the page as fetched — its prose *and* its markup. Intercom's careers
+page states three open Customer Support requisitions in an embedded job-board
+payload, and the text cleaner drops them along with the script tag they live in;
+that is a fact about the cleaner, not about the page. `build_dataset.py` validates a
+markup-sourced quote against the saved `.html` with the same refuse-to-write check it
+applies to prose, so the widened rule is not a widened licence.
 
 `accept_quotes` are substrings of the sentence a correct extraction should cite.
 They let the harness separate "fired on the right page for the right reason" from
@@ -77,6 +84,22 @@ class Label:
 
     def read_text(self, data_root: Path | None = None) -> str:
         return self.text_path(data_root).read_text(encoding="utf-8", errors="ignore")
+
+    def html_path(self, data_root: Path | None = None) -> Path:
+        """The raw HTML the same crawl saved beside the cleaned text.
+
+        Structured detectors read it — job-board payloads and widget fingerprints
+        live in markup the text cleaner strips. The crawler writes `<page>.html` and
+        `<page>.txt` together, so the path is derived rather than labelled.
+        """
+        root = data_root or (REPO_ROOT / "data" / "companies")
+        return root / (self.cache_file[: -len(".txt")] + ".html")
+
+    def read_html(self, data_root: Path | None = None) -> str:
+        p = self.html_path(data_root)
+        if not p.exists():
+            return ""
+        return p.read_text(encoding="utf-8", errors="ignore")
 
 
 def text_hash(text: str) -> str:
@@ -138,6 +161,23 @@ def build_corpus(
                 "Re-read the page and re-label it; do not just update the hash."
             )
         corpora.setdefault(label.domain, {})[label.url] = text
+    return corpora
+
+
+def build_html_corpus(
+    labels: list[Label], data_root: Path | None = None
+) -> dict[str, dict[str, str]]:
+    """{domain: {url: raw_html}} for the same pages `build_corpus` returns.
+
+    Not hash-pinned the way the text is, and deliberately so: the labels are read
+    off the *text*, and the only thing the HTML contributes is machine-readable
+    markup the text cleaner drops. A page missing its `.html` yields "" rather than
+    an error — the structured detectors then find nothing there, which is the
+    correct answer, not a crash.
+    """
+    corpora: dict[str, dict[str, str]] = {}
+    for label in labels:
+        corpora.setdefault(label.domain, {})[label.url] = label.read_html(data_root)
     return corpora
 
 

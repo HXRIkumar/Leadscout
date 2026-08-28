@@ -13,8 +13,10 @@ Two levels are reported, because they answer different questions:
   page with the wrong sentence still puts a wrong sentence in the document.
 
 The extractor is run per company over the whole corpus at once, exactly as
-`research/brief.py` runs it, so production behaviour — including the cap of three
-candidates per signal type per company — is what gets measured.
+`research/brief.py` runs it, so what gets measured is production behaviour and not a
+harness-only arrangement of it. That includes reading the raw HTML alongside the
+cleaned text — see `run_heuristic` for which detectors are in scope and which are
+not.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from leadscout.research.extract import (
     SignalCandidate,
     verify_signals,
 )
+from leadscout.research.jobs import detect_support_hiring
 from leadscout.research.verify import normalize_ws
 
 from .dataset import Label
@@ -95,9 +98,35 @@ class Report:
         return self.evidence_correct / self.evidence_checked
 
 
-def run_heuristic(corpus: dict[str, str]) -> list[SignalCandidate]:
-    """The production offline path: extract, then fail-closed verify."""
-    return verify_signals(HeuristicExtractor().extract(corpus), corpus)
+def run_heuristic(
+    corpus: dict[str, str], html_corpus: dict[str, str] | None = None
+) -> list[SignalCandidate]:
+    """The production offline path: extract, then fail-closed verify.
+
+    Two sources, matching `research/brief.py`:
+
+    * the keyword extractor over the cleaned text, verified against that text;
+    * `jobs.detect_support_hiring` over the raw HTML, verified against the HTML.
+
+    The second is here because the first cannot see it. A careers page's open
+    requisitions live in an embedded job-board payload inside a script tag, which
+    the text cleaner strips, and `support_hiring` is the primary ICP trigger. A
+    harness that scored only the text would keep reporting that signal as having no
+    instances to find, when the crawl held three of them all along.
+
+    The widget and feed detectors are *not* scored here. Both emit one signal per
+    company rather than per page — `detect_widgets` attributes a vendor to whichever
+    page it saw first — so they need a per-company scoring unit rather than this
+    per-(page, signal_type) one. That is a real gap, recorded in eval/RESULTS.md.
+    """
+    text_signals = verify_signals(HeuristicExtractor().extract(corpus), corpus)
+    if not html_corpus:
+        return text_signals
+    hiring = verify_signals(detect_support_hiring(html_corpus), html_corpus)
+    seen = {(s.signal_type, s.evidence_quote) for s in text_signals}
+    return text_signals + [
+        s for s in hiring if (s.signal_type, s.evidence_quote) not in seen
+    ]
 
 
 def _quote_accepted(quote: str, accept: tuple[str, ...]) -> bool:
@@ -112,12 +141,13 @@ def score_extraction(
     labels: list[Label],
     corpora: dict[str, dict[str, str]],
     extractor=run_heuristic,
+    html_corpora: dict[str, dict[str, str]] | None = None,
 ) -> Report:
     report = Report(per_type={t: Metrics() for t in ALL_SIGNAL_TYPES})
     by_url = {label.url: label for label in labels}
 
     for domain, corpus in corpora.items():
-        candidates = extractor(corpus)
+        candidates = extractor(corpus, (html_corpora or {}).get(domain))
         report.predictions[domain] = candidates
 
         predicted: dict[str, list[SignalCandidate]] = {}

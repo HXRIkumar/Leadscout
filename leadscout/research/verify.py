@@ -130,6 +130,14 @@ def verify_quote(quote: str, claimed_url: str, corpus: dict[str, str]) -> Verifi
     # 1) claimed source
     claimed_text = corpus.get(claimed_url)
     if claimed_text is not None:
+        # Fast path: the quote is already an exact substring of the claimed source.
+        # Every heuristic quote is, by construction, and so is every job title read
+        # out of an embedded payload — folding a multi-megabyte page character by
+        # character to discover that costs a third of a second per call. An exact
+        # match is also the *strictest* possible one, and it returns the source's own
+        # characters rather than whichever earlier occurrence folding happened to hit.
+        if quote and quote in claimed_text:
+            return VerificationResult(True, source_url=claimed_url, matched_text=quote)
         found = _find(needle, claimed_text)
         if found is not None:
             return VerificationResult(True, source_url=claimed_url, matched_text=found)

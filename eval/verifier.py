@@ -12,6 +12,12 @@ Every `accept_quotes` entry in the dataset is, by construction, a verbatim subst
 of its page — `build_dataset.py` refuses to write otherwise. So each one is a known
 genuine claim with a known correct answer: `verify_quote` must accept it.
 
+Quotes evidenced by a page's *markup* rather than its prose (open requisitions
+inside an embedded job-board payload) are excluded and counted, not perturbed. This
+metric is about what a language model does to a sentence it retypes; a job title
+lifted byte-for-byte out of a JSON field is never retyped, and including it would
+dilute the denominator with a case that cannot fail.
+
 Each quote is then perturbed in ways that an LLM, an HTML-to-text converter or a
 careless prompt actually produces, and re-verified. A rejection is a **false drop**:
 real evidence, silently discarded. The control perturbation is the identity, which
@@ -29,7 +35,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from leadscout.research.verify import MIN_QUOTE_CHARS, verify_quote
+from leadscout.research.verify import MIN_QUOTE_CHARS, normalize_ws, verify_quote
 
 from .dataset import Label
 
@@ -145,6 +151,7 @@ class VerifierReport:
     per_perturbation: dict[str, PerturbationResult] = field(default_factory=dict)
     total_checked: int = 0
     total_dropped: int = 0
+    skipped_markup_quotes: int = 0  # accept quotes evidenced by markup, not prose
 
     @property
     def false_drop_rate(self) -> float | None:
@@ -170,8 +177,20 @@ def evaluate_verifier(
     )
     for label in labels:
         corpus = corpora[label.domain]
+        page = normalize_ws(corpus[label.url])
         for expectation in label.all_expected:
             for quote in expectation.accept_quotes:
+                # Some accept quotes are evidenced by the page's markup rather than
+                # its prose — an open requisition inside an embedded job-board
+                # payload. They are excluded here, and counted so the exclusion is
+                # visible rather than silent. The reason is not convenience: this
+                # metric asks what happens when a *language model retypes a
+                # sentence*, and a job title copied byte-for-byte out of a JSON
+                # field is never retyped. Perturbing it would measure nothing real
+                # while diluting the denominator of something that does.
+                if normalize_ws(quote) not in page:
+                    report.skipped_markup_quotes += 1
+                    continue
                 for name, fn in PERTURBATIONS.items():
                     result = report.per_perturbation[name]
                     perturbed = fn(quote)

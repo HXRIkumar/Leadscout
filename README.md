@@ -47,8 +47,13 @@ enrichment is skipped. Verified by replacing `socket.connect` and
 with 5 pages, 11 verified signals and a 44/100 score, having opened nothing.
 
 Before the extraction fixes below, that same command surfaced three signals and all
-three were false positives. It now leads with the best sentence in the corpus:
-*"With all this success also comes a growing volume of support requests."*
+three were false positives. It now finds eleven genuine ones, including the single
+best sentence in the corpus — *"With all this success also comes a growing volume of
+support requests."* The brief prints the strongest three per signal type, and which
+three that is comes out of extraction order rather than any ranking, so that sentence
+is currently found but not shown. Ranking evidence within a type is the next thing
+worth measuring; `eval/` scores whether the right *type* fired on the right page, not
+which quote a reader ends up seeing.
 
 > **`data/` is gitignored, so a fresh clone does not have the crawls.** The five
 > cached companies live on the author's machine. Whether to commit ~380KB of scraped
@@ -69,16 +74,16 @@ cannot be matched against the fetched text is dropped and logged, never shown.
 ## How good is the extraction, actually?
 
 `eval/` is a labelled dataset and a scorer, so this is a number rather than a claim.
-26 hand-labelled pages across the five cached crawls, 19 expected signals, and 11
+26 hand-labelled pages across the five cached crawls, 20 expected signals, and 11
 pages deliberately labelled with nothing at all — because that is where precision is
 measured. Full write-up in [`eval/RESULTS.md`](eval/RESULTS.md).
 
 | Metric | First measurement | After acting on it |
 |---|---|---|
-| Precision | 10.5% | **91.7%** (11 correct of 12 emitted) |
-| Recall | 10.5% | **57.9%** (11 found of 19 present) |
-| F1 | 10.5% | **71.0%** |
-| Evidence-level accuracy | 50% | **81.8%** — did the true positive cite the right sentence |
+| Precision | 10.5% | **92.3%** (12 correct of 13 emitted) |
+| Recall | 10.5% | **60.0%** (12 found of 20 present) |
+| F1 | 10.5% | **72.7%** |
+| Evidence-level accuracy | 50% | **83.3%** — did the true positive cite the right sentence |
 | Verifier false-drop rate | 37.6% | **0.0%** |
 
 The first column is what the harness found the day it was written, and it is the
@@ -110,10 +115,15 @@ were specific, so the fixes could be too.
   corpus, so a genuine "AI-powered helpdesk" on Intercom's help-centre page scored as
   a miss purely because three earlier pages had used up the type's budget. Extraction
   is now uncapped and the *document* prints the strongest few of each type.
-- **`support_hiring` still has zero true positives available anywhere in the
-  corpus.** It is the primary ICP trigger, and every cached careers page turned out
-  to be a culture page with no job listings. That is a gap in the fixtures, not a
-  verdict on the extractor, and it is the first thing more labelling should fix.
+- **`support_hiring` had zero true positives available anywhere in the corpus —
+  and that turned out to be wrong.** It is the primary ICP trigger, and every cached
+  careers page reads as a culture page with no job listings. But Intercom's careers
+  page is 2.4 MB of HTML that cleans down to 2 KB of prose, and the 119 open roles —
+  three of them in the Customer Support department — were sitting in a Greenhouse
+  payload inside a script tag the whole time. `research/jobs.py` now reads embedded
+  job boards out of the raw HTML, the same way widget fingerprints are read, and the
+  signal is measured rather than unmeasurable. It scores 1/1, which is a
+  demonstration that the signal can be found at all, not a rate.
 
 **These numbers are optimistic and the report says so.** The rules were tuned against
 the same 26 pages that measured them, and 26 is too few to hold out a split. The
@@ -156,10 +166,12 @@ Read this section before trusting any output.
    `use_llm=True` branch is mock-tested only. The wire formats and model IDs are
    written from documentation and have never received a real response, so the first
    real call may simply 400. Everything measured above is the deterministic path.
-2. **Extraction precision is 91.7% on 26 pages that the extractor was tuned
-   against**, which is the only labelled data that exists. Recall is 57.9%, so
-   roughly two in five real signals are still missed. Read the evidence quotes,
-   not the signal labels.
+2. **Extraction precision is 92.3% on 26 pages that the extractor was tuned
+   against**, which is the only labelled data that exists. Recall is 60.0%, so
+   two in five real signals are still missed. Read the evidence quotes, not the
+   signal labels. Two of the four offline signal sources — the widget detector and
+   the feed detector — are not scored at all, because both emit one signal per
+   company rather than per page and this harness scores per page.
 3. **The cost-of-problem figure is an estimate, not a measurement.** It comes from
    the kernel's cost model. When no support headcount is published it rests on a
    default of 3 reps and says so inline in the headline; it does not guess a number

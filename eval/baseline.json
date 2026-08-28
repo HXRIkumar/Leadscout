@@ -1,16 +1,16 @@
 {
   "_comment": "Floors CI enforces. Set 5 points below the measured numbers so ordinary label edits do not break the build, but a real regression does. Ceilings (any key ending in false_drop_rate) are maxima. Raise these deliberately when the extractor genuinely improves.",
   "floors": {
-    "evidence_accuracy": 0.7682,
-    "overall_precision": 0.8667,
-    "overall_recall": 0.5289,
+    "evidence_accuracy": 0.7833,
+    "overall_precision": 0.8731,
+    "overall_recall": 0.55,
     "verifier_realistic_false_drop_rate": 0.02
   },
   "measured": {
-    "evidence_accuracy": 0.8181818181818182,
-    "overall_f1": 0.7096774193548387,
-    "overall_precision": 0.9166666666666666,
-    "overall_recall": 0.5789473684210527,
+    "evidence_accuracy": 0.8333333333333334,
+    "overall_f1": 0.7272727272727274,
+    "overall_precision": 0.9230769230769231,
+    "overall_recall": 0.6,
     "per_type": {
       "ai_native": {
         "fn": 2,
@@ -31,6 +31,13 @@
         "fp": 1,
         "precision": 0.5,
         "recall": 0.3333333333333333,
+        "tp": 1
+      },
+      "support_hiring": {
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
         "tp": 1
       }
     },

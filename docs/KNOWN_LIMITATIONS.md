@@ -27,16 +27,22 @@ deliverable; each has a note on when/how to address it.
    path. Not yet run against live HN/YC in this session (offline-safe).
 
 4. **Heuristic extractor precision — now measured, not guessed.** `eval/` scores it
-   against 26 hand-labelled pages: **91.7% precision, 57.9% recall, F1 71.0%**
+   against 26 hand-labelled pages: **92.3% precision, 60.0% recall, F1 72.7%**
    (`eval/RESULTS.md`). The shape is the opposite of what this entry used to claim:
-   precision is high and recall is the weak side, so roughly two in five real signals
-   are still missed. Two caveats that matter more than the numbers:
+   precision is high and recall is the weak side, so two in five real signals are
+   still missed. Three caveats that matter more than the numbers:
    - The rules were tuned against the same 26 pages that measured them, so the
      figures are optimistic. There is no held-out split; 26 pages is too few to carve
      one out. The first honest test is the sixth company labelled.
-   - `support_hiring` — the primary ICP trigger — has **zero** true positives
-     anywhere in the corpus, because every cached careers page is a culture page with
-     no job listings. Its recall is unmeasured, not good.
+   - `support_hiring` — the primary ICP trigger — is measured on **one page**. It
+     had no true positives at all until `research/jobs.py` started reading embedded
+     job-board payloads out of the raw HTML, where Intercom's three open Customer
+     Support requisitions had been sitting all along. One page is a demonstration,
+     not a rate; the other four companies load their listings with JavaScript this
+     crawler does not execute.
+   - Only two of the four offline signal sources are scored. `techstack` and `feeds`
+     are not, because both emit one signal per company rather than per page, and
+     this harness's scoring unit is the (page, signal type) pair.
 
    Anti-signal disqualification still fires on a single match ≥0.6 confidence.
    `ai_native` recall is deliberately capped below what it could be: bare "ai agent"

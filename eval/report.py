@@ -82,10 +82,16 @@ def write_results(
         "harness raises `FixtureDrift` rather than quietly re-scoring against text "
         "nobody read.\n")
     add("Labelling rule, applied mechanically: *a signal is expected on a page if and "
-        "only if the page contains a sentence that explicitly states the fact, about "
-        "this company, and that an analyst would paste into a brief.* Marketing copy "
-        "describing a feature the company **sells** does not count. Neither does a "
-        "fact about somebody else's company quoted in a blog post.\n")
+        "only if the page states the fact explicitly, about this company, in a form "
+        "an analyst would paste into a brief.* Marketing copy describing a feature "
+        "the company **sells** does not count. Neither does a fact about somebody "
+        "else's company quoted in a blog post.\n")
+    add("\"The page\" means the page as fetched, which is prose **and** markup. A "
+        "careers page whose open requisitions live in an embedded job-board payload "
+        "states them as plainly as a sentence would; the text cleaner drops them with "
+        "the script tag they sit in, and that is a fact about the cleaner, not about "
+        "the page. Quotes taken from markup are validated against the saved `.html` "
+        "with the same refuse-to-write check as prose quotes.\n")
 
     rows = []
     for label in sorted(labels, key=lambda x: (x.domain, x.url)):
@@ -137,6 +143,13 @@ def write_results(
     add("Each row scores only the quotes that perturbation actually altered. A "
         "perturbation with nothing to alter in this dataset reports `n/a` rather than "
         "a flattering 0%.\n")
+    if verifier.skipped_markup_quotes:
+        add(f"{verifier.skipped_markup_quotes} accept quotes are excluded: they are "
+            "evidenced by the page's *markup* rather than its prose (open "
+            "requisitions inside an embedded job-board payload). This metric asks "
+            "what happens when a language model retypes a sentence, and a job title "
+            "copied byte-for-byte out of a JSON field is never retyped — including "
+            "them would pad the denominator with cases that cannot fail.\n")
     rows = []
     for name, r in verifier.per_perturbation.items():
         if r.denominator == 0:
@@ -222,11 +235,21 @@ def write_results(
         "Gorgias, Help Scout). That over-represents self-referential false positives "
         "and under-represents the actual ICP, which is a company *buying* support "
         "tooling rather than selling it.\n")
-    add("- **`support_hiring` has zero true positives available anywhere in the "
-        "fixture set.** Every cached careers page is a culture page with no job "
-        "listings on it. Support hiring is the primary ICP trigger in "
-        "`kernel/icp_signals.md`, and this corpus cannot measure recall on it at all. "
-        "That is a gap in the fixtures, not a result about the extractor.\n")
+    add("- **`support_hiring` is now measured, but on a single page.** It scores "
+        "1/1 because exactly one cached page — `intercom.com/careers` — embeds a job "
+        "board, and `research/jobs.py` reads the three Customer Support requisitions "
+        "out of it. One page is a demonstration that the signal can be found at all, "
+        "not a rate. Read it as *unmeasured with one confirming instance*, and note "
+        "that the other four companies' careers pages load their listings with "
+        "JavaScript this crawler does not execute — which is a coverage limit of the "
+        "crawl, not a property of those companies.\n")
+    add("- **Only two of the four offline signal sources are scored.** The keyword "
+        "extractor and the job-board detector are; `techstack.detect_widgets` and "
+        "`feeds.detect_product_launches` are not. Both emit one signal per *company* "
+        "rather than per page — the widget detector attributes a vendor to whichever "
+        "page it saw first — so they need a per-company scoring unit that this "
+        "per-(page, signal type) harness does not have. Their precision is "
+        "unmeasured, and `support_widget` is a signal that reaches real documents.\n")
     add("- **The LLM extractor was not run.** Every number here describes the "
         "heuristic path only. The comparison the project actually wants — heuristic "
         "vs LLM on identical labels — needs `--with-llm`, a funded key, and a "

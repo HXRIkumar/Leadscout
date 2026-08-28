@@ -103,7 +103,9 @@ LABELS: list[tuple] = [
         [], [],
         "A culture page with no job listings at all, so no support_hiring evidence "
         "exists here. Note \"a comfortable and accessible candidate experience\" — "
-        "close to the 'customer experience' keyword without being it.",
+        "close to the 'customer experience' keyword without being it. The raw HTML "
+        "was checked too and embeds no job board, so this stays a true negative for "
+        "the structured detector as well as the keyword rule.",
     ),
     (
         "tailscale.com", "https://tailscale.com/support", "tailscale.com/raw/support.txt",
@@ -163,7 +165,8 @@ LABELS: list[tuple] = [
         [], [],
         "support_hiring must NOT fire. The only hit is \"Customer Success\" in an "
         "employee's job title in a testimonial. There are no open roles on this "
-        "page at all.",
+        "page at all — the raw HTML embeds no job board either, and its one "
+        "\"Support Agent\" string is a nav entry for a product Gorgias sells.",
     ),
     (
         "gorgias.com", "https://gorgias.com/help", "gorgias.com/raw/help.txt",
@@ -213,10 +216,23 @@ LABELS: list[tuple] = [
     ),
     (
         "intercom.com", "https://intercom.com/careers", "intercom.com/raw/careers.txt",
-        [("growth_pressure", ["one of the fastest companies to grow from $1m to $50m ARR"])],
+        [
+            ("growth_pressure", ["one of the fastest companies to grow from $1m to $50m ARR"]),
+            ("support_hiring", [
+                "Technical Support Engineer",
+                "Technical Support Specialist",
+                "Manager, Customer Support",
+            ]),
+        ],
         [("ai_native", ["the leader in the new category of AI Customer Agents"])],
         "The growth sentence says \"fastest companies to grow\"; the keyword is "
-        "\"fastest growing\". One word apart, and the signal is missed.",
+        "\"fastest growing\". One word apart, and the signal is missed. "
+        "support_hiring is present and the accept quotes are in the MARKUP, not the "
+        "prose: the page embeds a Greenhouse board of 119 open roles, three of them "
+        "in the Customer Support department, and the text cleaner drops it with the "
+        "script tag it lives in. The 21 roles under \"Customer Success & Solutions\" "
+        "are deliberately NOT accepted — Solutions Architects and pre-sales "
+        "Engagement Managers are not evidence of inbound ticket load.",
     ),
     (
         "intercom.com", "https://intercom.com/help", "intercom.com/raw/help.txt",
@@ -280,10 +296,21 @@ def build() -> list[dict]:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         flat = normalize_ws(text)
+        # A quote may be evidenced by the cleaned prose or by the markup the crawl
+        # saved beside it — open requisitions live in an embedded job-board payload
+        # that the text cleaner strips. Both are the page as fetched; neither is a
+        # licence to cite text the page does not contain, so both are checked.
+        html_path = path.with_suffix(".html")
+        flat_html = normalize_ws(
+            html_path.read_text(encoding="utf-8", errors="ignore")
+        ) if html_path.exists() else ""
         for stype, quotes in [*sigs, *antis]:
             for q in quotes:
-                if normalize_ws(q) not in flat:
-                    problems.append(f"{cache_file} [{stype}]: accept quote not in page: {q!r}")
+                if normalize_ws(q) not in flat and normalize_ws(q) not in flat_html:
+                    problems.append(
+                        f"{cache_file} [{stype}]: accept quote is in neither the "
+                        f"cleaned text nor the raw HTML: {q!r}"
+                    )
         records.append({
             "domain": domain,
             "url": url,

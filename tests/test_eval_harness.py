@@ -13,7 +13,15 @@ from __future__ import annotations
 
 import pytest
 
-from eval.dataset import REPO_ROOT, Expectation, Label, build_corpus, load_dataset, text_hash
+from eval.dataset import (
+    REPO_ROOT,
+    Expectation,
+    Label,
+    build_corpus,
+    build_html_corpus,
+    load_dataset,
+    text_hash,
+)
 from eval.report import write_results
 from eval.runner import check_baseline, current_numbers, main
 from eval.scoring import Metrics, _quote_accepted, run_heuristic, score_extraction
@@ -256,21 +264,29 @@ def test_fixture_hashes_still_match_the_labels():
 
 @needs_fixtures
 def test_every_accept_quote_is_verbatim_in_its_page():
-    """The verifier metric is meaningless if the 'genuine' quotes are not genuine."""
+    """The verifier metric is meaningless if the 'genuine' quotes are not genuine.
+
+    A quote may be evidenced by the cleaned prose or by the markup saved beside it —
+    open requisitions live in an embedded job-board payload the text cleaner strips.
+    Both are the page as fetched. Neither is a licence to cite text the page does
+    not contain, so a quote in neither is still a failure.
+    """
     labels = load_dataset()
     corpora = build_corpus(labels)
     for label in labels:
         page = normalize_ws(corpora[label.domain][label.url])
+        markup = normalize_ws(label.read_html())
         for expectation in label.all_expected:
             for quote in expectation.accept_quotes:
-                assert normalize_ws(quote) in page, f"{label.url}: {quote!r}"
+                flat = normalize_ws(quote)
+                assert flat in page or flat in markup, f"{label.url}: {quote!r}"
 
 
 @needs_fixtures
 def test_harness_runs_end_to_end_and_meets_the_committed_baseline():
     labels = load_dataset()
     corpora = build_corpus(labels)
-    report = score_extraction(labels, corpora)
+    report = score_extraction(labels, corpora, html_corpora=build_html_corpus(labels))
     verifier = evaluate_verifier(labels, corpora)
     numbers = current_numbers(report, verifier)
     assert check_baseline(numbers) == [], "extraction regressed below eval/baseline.json"

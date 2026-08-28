@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from .dataset import build_corpus, duplicate_pages, load_dataset
+from .dataset import build_corpus, build_html_corpus, duplicate_pages, load_dataset
 from .report import write_results
 from .scoring import ANTI_SIGNAL_TYPES, Report, score_extraction
 from .verifier import VerifierReport, evaluate_verifier
@@ -53,6 +53,9 @@ def print_summary(report: Report, verifier: VerifierReport) -> None:
         flag = "  <-- drops real evidence" if r.dropped else ""
         print(f"  {name:<28}{_fmt(r.false_drop_rate):>8}  ({r.dropped}/{r.denominator}){flag}")
     print(f"  {'REALISTIC (excl. control)':<28}{_fmt(verifier.realistic_false_drop_rate):>8}")
+    if verifier.skipped_markup_quotes:
+        print(f"  ({verifier.skipped_markup_quotes} accept quotes are evidenced by page "
+              "markup rather than prose and are not perturbed — see eval/verifier.py)")
 
 
 def current_numbers(report: Report, verifier: VerifierReport) -> dict:
@@ -103,8 +106,9 @@ def _llm_unavailable() -> None:
         "`extractor` callable, and LLMExtractor satisfies it), but running it spends\n"
         "real money against the keys in .env, and no path in this repo has ever been\n"
         "run against a live provider. To enable it deliberately: pass an extractor\n"
-        "that calls LLMExtractor().extract(corpus, kernel) into score_extraction,\n"
-        "with a budget cap set in llm/budget.py first.\n",
+        "that calls LLMExtractor().extract(corpus, kernel) into score_extraction as\n"
+        "`extractor=lambda corpus, html=None: ...`, with a budget cap set in\n"
+        "llm/budget.py first.\n",
         file=sys.stderr,
     )
     raise SystemExit(2)
@@ -125,7 +129,8 @@ def main(argv: list[str] | None = None) -> int:
 
     labels = load_dataset()
     corpora = build_corpus(labels)
-    report = score_extraction(labels, corpora)
+    html_corpora = build_html_corpus(labels)
+    report = score_extraction(labels, corpora, html_corpora=html_corpora)
     verifier = evaluate_verifier(labels, corpora)
 
     print(f"Scored {len(labels)} labelled pages across {len(corpora)} companies "

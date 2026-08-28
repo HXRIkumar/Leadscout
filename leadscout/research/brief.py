@@ -26,6 +26,7 @@ from .feeds import detect_product_launches
 from .fetch import STALE_AFTER, FetchResult, crawl_company, normalize_domain, page_paths
 from .github import GitHubProfile
 from .github import enrich as enrich_github
+from .jobs import detect_support_hiring
 from .links import research_links
 from .techstack import detect_widgets
 
@@ -204,6 +205,15 @@ def build_brief(
         if (w.signal_type, w.evidence_quote) not in seen:
             seen.add((w.signal_type, w.evidence_quote))
             signals.append(w)
+
+    # 2bb) open support roles from job-board payloads embedded in the same HTML.
+    # The cleaned text drops script tags, so a careers page reads as a culture page
+    # and the keyword rule finds nothing; the requisitions are in the markup.
+    for hs in verify_signals(detect_support_hiring(html_corpus), html_corpus, runlog):
+        key = (hs.signal_type, hs.evidence_quote)
+        if key not in seen:
+            seen.add(key)
+            signals.append(hs)
 
     # 2c) product-launch detection via RSS/Atom feed (compliant; dated signals)
     for ls in detect_product_launches(domain, use_cache=use_cache, max_age=max_age,

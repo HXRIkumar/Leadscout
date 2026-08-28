@@ -8,21 +8,23 @@ Offline against the cached crawls in `data/companies/`. No network call, no LLM 
 
 | Metric | Value | Basis |
 |---|---|---|
-| Overall precision | 91.7% | 11 correct of 12 emitted |
-| Overall recall | 57.9% | 11 found of 19 present |
-| Overall F1 | 71.0% |  |
-| Evidence-level accuracy | 81.8% | 9 of 11 true positives cited an accepted sentence |
+| Overall precision | 92.3% | 12 correct of 13 emitted |
+| Overall recall | 60.0% | 12 found of 20 present |
+| Overall F1 | 72.7% |  |
+| Evidence-level accuracy | 83.3% | 10 of 12 true positives cited an accepted sentence |
 | Verifier false-drop rate | 0.0% | genuine claims rejected after realistic quote damage |
 
 **Read the precision number first.** It is the one that decides whether a brief can be sent to a company. Recall costs an opportunity; precision costs credibility, and this tool writes documents that go to real people.
 
 ## The dataset
 
-`eval/dataset.jsonl` — 26 unique cached pages across 5 companies, carrying 10 expected signals and 9 expected anti-signals. 11 pages are labelled with nothing at all; they are not filler, they are where precision is actually measured.
+`eval/dataset.jsonl` — 26 unique cached pages across 5 companies, carrying 11 expected signals and 9 expected anti-signals. 11 pages are labelled with nothing at all; they are not filler, they are where precision is actually measured.
 
 Every page is pinned by a `page_text_hash`. If a fixture changes, the harness raises `FixtureDrift` rather than quietly re-scoring against text nobody read.
 
-Labelling rule, applied mechanically: *a signal is expected on a page if and only if the page contains a sentence that explicitly states the fact, about this company, and that an analyst would paste into a brief.* Marketing copy describing a feature the company **sells** does not count. Neither does a fact about somebody else's company quoted in a blog post.
+Labelling rule, applied mechanically: *a signal is expected on a page if and only if the page states the fact explicitly, about this company, in a form an analyst would paste into a brief.* Marketing copy describing a feature the company **sells** does not count. Neither does a fact about somebody else's company quoted in a blog post.
+
+"The page" means the page as fetched, which is prose **and** markup. A careers page whose open requisitions live in an embedded job-board payload states them as plainly as a sentence would; the text cleaner drops them with the script tag they sit in, and that is a fact about the cleaner, not about the page. Quotes taken from markup are validated against the saved `.html` with the same refuse-to-write check as prose quotes.
 
 | Page | Expected signals | Expected anti-signals |
 |---|---|---|
@@ -35,7 +37,7 @@ Labelling rule, applied mechanically: *a signal is expected on a page if and onl
 | `https://helpscout.com` | — | ai_native |
 | `https://intercom.com` | — | ai_native |
 | `https://intercom.com/blog/feed` | help_center | ai_native |
-| `https://intercom.com/careers` | growth_pressure | ai_native |
+| `https://intercom.com/careers` | growth_pressure, support_hiring | ai_native |
 | `https://intercom.com/help` | — | — |
 | `https://intercom.com/help-center` | — | ai_native |
 | `https://intercom.com/pricing` | — | ai_native |
@@ -60,15 +62,18 @@ Labelling rule, applied mechanically: *a signal is expected on a page if and onl
 | `ai_native` *(anti)* | 100.0% | 77.8% | 87.5% | 7 | 0 | 2 | 9 |
 | `growth_pressure` | 100.0% | 42.9% | 60.0% | 3 | 0 | 4 | 7 |
 | `help_center` | 50.0% | 33.3% | 40.0% | 1 | 1 | 2 | 3 |
-| **overall** | 91.7% | 57.9% | 71.0% | 11 | 1 | 8 | 19 |
+| `support_hiring` | 100.0% | 100.0% | 100.0% | 1 | 0 | 0 | 1 |
+| **overall** | 92.3% | 60.0% | 72.7% | 12 | 1 | 8 | 20 |
 
-Signal types with no labelled instance and no prediction anywhere in the fixture set: `agency`, `community_gap`, `funding_event`, `support_complaints`, `support_hiring`. Their precision and recall are undefined, not perfect.
+Signal types with no labelled instance and no prediction anywhere in the fixture set: `agency`, `community_gap`, `funding_event`, `support_complaints`. Their precision and recall are undefined, not perfect.
 
 ## Verifier false-drop rate
 
 Every `accept_quotes` entry in the dataset is a verbatim substring of its page — `build_dataset.py` refuses to write otherwise — so each one is a genuine claim the verifier is *supposed* to accept. Each is then damaged the way a real extractor damages a quote, and re-verified. A rejection is real evidence silently discarded.
 
 Each row scores only the quotes that perturbation actually altered. A perturbation with nothing to alter in this dataset reports `n/a` rather than a flattering 0%.
+
+3 accept quotes are excluded: they are evidenced by the page's *markup* rather than its prose (open requisitions inside an embedded job-board payload). This metric asks what happens when a language model retypes a sentence, and a job title copied byte-for-byte out of a JSON field is never retyped — including them would pad the denominator with cases that cannot fail.
 
 | Quote damage | False-drop rate | Dropped |
 |---|---|---|
@@ -100,7 +105,7 @@ No perturbation in the suite caused a single false drop. `normalize_ws` absorbs 
 **`help_center`** — 1 case(s)
 
 - `https://gorgias.com/blog`
-  > Gaia completely transformed how we manage our knowledge base
+  > Gaia completely transformed how we manage our knowledge base.
 
 ### False negatives — real evidence the extractor never found
 
@@ -134,9 +139,9 @@ No perturbation in the suite caused a single false drop. `normalize_ws` absorbs 
 **`ai_native`** — 2 case(s)
 
 - `https://gorgias.com/blog`
-  > Conversational AI is actively increasing revenue, with 79% of brands reporting that AI-driven interactions have increased sales and conversion in their business
+  > Conversational AI is actively increasing revenue, with 79% of brands reporting that AI-driven interactions have increased sales and conversion in their business.
 - `https://intercom.com/careers`
-  > We want to be a defining AI company—one people point to when they tell the story of this era
+  > We want to be a defining AI company—one people point to when they tell the story of this era.
 
 ## Crawl quality (not scored)
 
@@ -157,7 +162,9 @@ Cached pages whose cleaned text is byte-identical. The crawler spends its 8-page
 
 - **Three of the five fixtures are support-tooling vendors** (Intercom, Gorgias, Help Scout). That over-represents self-referential false positives and under-represents the actual ICP, which is a company *buying* support tooling rather than selling it.
 
-- **`support_hiring` has zero true positives available anywhere in the fixture set.** Every cached careers page is a culture page with no job listings on it. Support hiring is the primary ICP trigger in `kernel/icp_signals.md`, and this corpus cannot measure recall on it at all. That is a gap in the fixtures, not a result about the extractor.
+- **`support_hiring` is now measured, but on a single page.** It scores 1/1 because exactly one cached page — `intercom.com/careers` — embeds a job board, and `research/jobs.py` reads the three Customer Support requisitions out of it. One page is a demonstration that the signal can be found at all, not a rate. Read it as *unmeasured with one confirming instance*, and note that the other four companies' careers pages load their listings with JavaScript this crawler does not execute — which is a coverage limit of the crawl, not a property of those companies.
+
+- **Only two of the four offline signal sources are scored.** The keyword extractor and the job-board detector are; `techstack.detect_widgets` and `feeds.detect_product_launches` are not. Both emit one signal per *company* rather than per page — the widget detector attributes a vendor to whichever page it saw first — so they need a per-company scoring unit that this per-(page, signal type) harness does not have. Their precision is unmeasured, and `support_widget` is a signal that reaches real documents.
 
 - **The LLM extractor was not run.** Every number here describes the heuristic path only. The comparison the project actually wants — heuristic vs LLM on identical labels — needs `--with-llm`, a funded key, and a deliberate decision to spend.
 
