@@ -27,3 +27,13 @@ Files: .github/workflows/ci.yml
 Verify: every step reproduced locally in a throwaway venv (ruff clean, 116 passed); a fresh `git clone` run shows what CI sees — 109 passed, 7 skipped
 Commit: 796c0fd
 The 7 skips are the company-name tests that read the gitignored `data/companies/` crawls. `uv lock --check` confirms the lock is current, so `--frozen` will not fail.
+
+## Task 4 — Kill the dead code and the false claims — DONE
+Pass: 2  Time: 04:41
+What changed: **Deleted** rather than stubbed. `sources/careers.py` (imported nowhere) and all five Category C / B6 stubs — `intelligence/{winloss,pricing,patterns,relgraph}.py` and `sources/edgar.py`, each a bare `raise NotImplementedError` — are gone, with no CLI registrations left behind (verified by grep: no runtime reference to any of them survives). `docs/ROADMAP_PROGRESS.md` was rewritten with a 7-state legend (works / template / partial / written-never-executed / seam-only / reserved / removed); every "✅ LIVE" is gone. A7 and A9 are now marked 📝 template, B7 🧊 never-executed, A2/A4/A5/A6/A11 🟡 partial, and the file opens by stating that no LLM path in the repo has ever run against a live key. Two docs that still advertised `careers.py` as an existing building block were corrected.
+Files: leadscout/sources/careers.py (deleted), leadscout/sources/edgar.py (deleted), leadscout/intelligence/{winloss,pricing,patterns,relgraph}.py (deleted), leadscout/sources/__init__.py, leadscout/intelligence/__init__.py, docs/ROADMAP_PROGRESS.md, docs/NEXT_STEPS.md, docs/HANDOFF.md
+Verify: 116 passed in 1.23s (unchanged — nothing imported the deleted modules); ruff check clean
+Commit: b954b00 (docs); the deletions and the roadmap rewrite landed earlier in 0c8415a, an unscoped end-of-pass-1 autosave
+
+**Decision recorded: delete, not "not implemented".** A keyword CLI wearing five fake intelligence modules reads worse than a small honest one, and the stubs were not even seams — `sources/base.Source` is the whole interface a real EDGAR adapter needs, and C1-C4 cannot be written before there are closed outcomes to mine. What actually matters is the substrate, and that is built and live: the `outcomes`, `interactions`, `contacts` and `patterns` tables all exist and are written by A10/A11. Each removal is recorded with its re-add trigger in the Category C table of `docs/ROADMAP_PROGRESS.md` and in the two package docstrings, so deleting cost no design information.
+Note: `PROJECT_AUDIT.md` was deliberately left untouched. It is a point-in-time audit, dated and pinned to commit `0df8129` in its own header, and its "what is broken" list is the record of what this night build is fixing. Rewriting it would erase that record rather than make it honest.
