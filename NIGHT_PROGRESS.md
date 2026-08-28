@@ -145,3 +145,33 @@ Commit: 30bd263 (README), 7d71e77 (`--offline`)
 **The eval numbers are published as-is, and the README says they are bad.** Precision 10.5%, recall 10.5%, F1 10.5%, evidence-level accuracy 50%, verifier false-drop rate 37.6%, with the three concrete failures named underneath: five of ten rules produced nothing but false positives, `verify_quote` does no case folding, and `support_hiring` has zero true positives available anywhere in the corpus. The offline demo run makes this vivid without any prompting — the three signals `brief plausible.io --offline` actually surfaces are all `docs_lagging`, and all three are false positives the eval dataset labels as such.
 Note: the quickstart is explicit that **`data/` is gitignored, so a fresh clone does not have the crawls** — `--offline` then correctly reports every page as a miss and produces an empty brief, and the fixture-backed tests skip rather than pass. It links the open redistribution decision in `eval/RESULTS.md` rather than glossing over it.
 Note: limitations lead with "no LLM path in this repo has ever run against a live API key", stated as the first item, with the consequence spelled out (the wire formats and model IDs have never received a real response, so the first real call may simply 400).
+
+## Task 13 — Onwards: tighten extraction against the eval — DONE
+Pass: 2  Time: 12:30
+What changed: Acted on what task 6 measured. Every change below was motivated by a specific failure the harness reported and is re-measured by it.
+Files: leadscout/research/verify.py, leadscout/research/extract.py, leadscout/research/brief.py, eval/report.py, eval/baseline.json, eval/RESULTS.md, tests/test_extraction_guards.py, tests/test_eval_harness.py, README.md
+Verify: 255 passed in 5.29s (232 + 23 new); ruff check leadscout tests migrations eval clean; `python -m eval --check` -> baseline OK
+Commit: 344a7e2
+
+| Metric | Before | After |
+|---|---|---|
+| Precision | 10.5% | **91.7%** |
+| Recall | 10.5% | **57.9%** |
+| F1 | 10.5% | **71.0%** |
+| Evidence-level accuracy | 50.0% | **81.8%** |
+| Verifier false-drop rate | 37.6% | **0.0%** |
+| False positives | 17 | **1** |
+
+**Verifier (37.6% -> 0%).** Matching now folds exactly five kinds of transcription noise — whitespace, letter case, curly vs straight quotes, dash width, truncation markers — and **nothing else**. Not punctuation, digits, word order or stemming, any of which could let a materially different sentence match; a test asserts three paraphrases of a true sentence are still rejected ("grew to four thousand", "shrunk from 100 to 4000", "grown from 100 to 9000"). The part that makes leniency safe: on a match the **exact source substring is recovered and replaces the candidate's quote**, so a lenient match can never put a paraphrase in a document. The quote a prospect reads is now *more* likely to be character-identical to their page than under the strict matcher, which either passed the model's transcription through unchanged or dropped the evidence entirely.
+
+**Extraction (10.5% -> 91.7% precision).** Three general guards rather than three patches, each phrased as a rule about English so it fires the same way on text nobody has seen: a sentence saying *your* addresses the reader rather than describing the company; a role name is not a hiring event without a hiring word; funding needs a word that can only mean funding. The guards apply to **LLM output too** — a model is if anything more prone to reading "your support team" in marketing copy as a fact about the company, and a confident mislabel is worse than a keyword one.
+
+**Two rules deleted rather than fixed**, because each duplicated a structured detector that does the job properly. The keyword `support_widget` rule matched "Gorgias" on gorgias.com and "Help Scout" on helpscout.com — every support vendor was its own prospect — while `techstack.detect_widgets` reads actual script fingerprints out of the HTML. The keyword `docs_lagging` rule fired on plausible.io/changelog, whose first line is "Plausible is updated multiple times per week" (evidence of the *opposite* of the signal it claimed) and on the *Changelog podcast*, while `feeds.detect_product_launches` emits dated release signals from RSS. Same principle as task 4: where a real detector exists, the keyword version is a redundant false-positive generator.
+
+**A structural bug the harness exposed:** the 3-per-signal-type cap ran during *extraction*, across the whole corpus, so a genuine "AI-powered helpdesk" on Intercom's help-centre page scored as a miss purely because three earlier pages had spent the type's budget. Extraction is now uncapped and the *document* prints the strongest few of each type (`top_per_type`). That one move took recall from 21% to 42%.
+
+**A deliberate recall sacrifice, recorded because it is the interesting decision.** `ai_native` keywords were widened to phrases a company uses to claim it *is* an AI product, which took its recall from 22% to 78%. Bare `"ai agent"` was **left out on purpose**: it fires on tailscale.com/support ("Unified AI governance for AI agents and users") and would disqualify a networking company that merely governs somebody else's agents. A missed disqualification wastes one email; a false disqualification silently drops a real prospect and nobody ever finds out. The asymmetry favours leaving recall on the table.
+
+**These numbers are optimistic and the report now says so.** The rules were tuned against the same 26 pages that measured them, and 26 is too few to carve out a held-out split. `eval/RESULTS.md` states this as a limitation in its own right and names the remedy: **the first honest test of these numbers is the sixth company labelled.** That is the highest-value next task, ahead of any further tuning.
+Note: the one remaining false positive is instructive and was left alone — "Gaia completely transformed how we manage our knowledge base" on gorgias.com/blog is a *customer testimonial*. It is first-person, so the self-reference guard passes it, but the first person is the customer's, not Gorgias's. Distinguishing those needs more than a keyword window, and inventing a rule for a single sentence would be exactly the overfitting the report warns about.
+Note: the improvement is visible in the demo without any prompting. `leadscout brief plausible.io --offline` used to surface three signals, all three false positives; it now surfaces 11 genuine ones and leads with the single best sentence in the corpus — *"With all this success also comes a growing volume of support requests."* The README's offline-demo numbers were re-measured after the change rather than left stale.
