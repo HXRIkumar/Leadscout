@@ -1,8 +1,8 @@
 """LeadScout CLI (SPEC §4.1).
 
-Binary: `leadscout`. Week-1 live commands: brief, scout, add, companies, kernel,
-budget, initdb. Later-phase commands (demo, draft, post, warm, pipeline, capture)
-are present as reserved stubs so the UX shape is stable from day 1.
+Binary: `leadscout`. Core commands include architecture, brief, scout, add,
+companies, kernel, budget, and initdb. Later workflow commands include demo,
+draft, post, warm, pipeline, and capture.
 """
 
 from __future__ import annotations
@@ -16,6 +16,14 @@ from rich.table import Table
 
 app = typer.Typer(add_completion=False, help="LeadScout v2 — consulting intelligence platform.")
 console = Console()
+
+
+@app.command()
+def architecture() -> None:
+    """Explain the end-to-end request lifecycle without running the pipeline."""
+    from .architecture import format_architecture
+
+    console.print(Panel(format_architecture(), title="System map", expand=False))
 
 
 @app.command()

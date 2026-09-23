@@ -1,5 +1,10 @@
 # LeadScout v2
 
+> **Engineering walkthrough:** this version adds a
+> tested `leadscout architecture` command and a concise
+> [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md) for understanding the pipeline,
+> evidence boundary, SQLite state, and offline behavior.
+
 [![CI](https://github.com/HXRIkumar/Leadscout/actions/workflows/ci.yml/badge.svg)](https://github.com/HXRIkumar/Leadscout/actions/workflows/ci.yml)
 
 Give it a company domain and it politely crawls about eight public pages, pulls out
