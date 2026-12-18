@@ -7,6 +7,8 @@
 
 [![CI](https://github.com/HXRIkumar/Leadscout/actions/workflows/ci.yml/badge.svg)](https://github.com/HXRIkumar/Leadscout/actions/workflows/ci.yml)
 
+**Portfolio case study:** [hxri.dev/work/leadscout](https://hxri.dev/work/leadscout)
+
 Give it a company domain and it politely crawls about eight public pages, pulls out
 the sentences that suggest a support-load problem, **drops every claim whose quote
 it cannot find verbatim in the fetched text**, and writes a markdown or HTML brief
